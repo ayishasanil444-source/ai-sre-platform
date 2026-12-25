@@ -1,4 +1,13 @@
+
+.env
 .venv/
 __pycache__/
+*.pyc
+.pytest_cache/
 .DS_Store
-.env
+
+# Dataset
+OmniAnomaly-master/
+
+# Temporary files
+*.log
