@@ -164,3 +164,48 @@ class IncidentStatusHistory(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
+
+
+# --------------------------------------------------
+# 5. System monitoring metrics model
+# --------------------------------------------------
+
+class SystemMetric(Base):
+
+    __tablename__ = "system_metrics"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    timestamp = Column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    cpu_usage = Column(
+        Float,
+        nullable=False
+    )
+
+    memory_usage = Column(
+        Float,
+        nullable=False
+    )
+
+    disk_usage = Column(
+        Float,
+        nullable=False
+    )
+
+    bytes_sent = Column(
+        Integer,
+        nullable=False
+    )
+
+    bytes_received = Column(
+        Integer,
+        nullable=False
+    )
