@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import engine, Base, get_db
 from backend import models
+from backend.system_metrics import router as system_metrics_router
 
 
 # --------------------------------------------------
@@ -28,8 +29,8 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="AI SRE Incident Detection Platform",
-    description="An AI-powered anomaly detection API",
-    version="1.9.0"
+    description="AI-powered infrastructure anomaly detection and incident investigation API",
+    version="2.0.0"
 )
 
 
@@ -47,7 +48,7 @@ app.add_middleware(
 
 
 # --------------------------------------------------
-# 4. Load machine learning model
+# 4. Load original SMD machine learning model
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -61,7 +62,7 @@ if not MODEL_PATH.exists():
 
 model = joblib.load(MODEL_PATH)
 
-print("ML model loaded successfully!")
+print("Original SMD ML model loaded successfully!")
 
 
 # --------------------------------------------------
@@ -172,7 +173,7 @@ def home():
     return {
         "message": "Welcome to AI SRE Incident Detection Platform",
         "status": "Running",
-        "version": "1.9.0"
+        "version": "2.0.0"
     }
 
 
@@ -190,7 +191,7 @@ def health_check():
 
 
 # --------------------------------------------------
-# 10. ML anomaly prediction endpoint
+# 10. Original SMD anomaly prediction endpoint
 # --------------------------------------------------
 
 @app.post("/predict")
@@ -318,7 +319,6 @@ def get_incident(
     )
 
     if incident is None:
-
         raise HTTPException(
             status_code=404,
             detail="Incident not found"
@@ -345,15 +345,12 @@ def update_incident_status(
     )
 
     if incident is None:
-
         raise HTTPException(
             status_code=404,
             detail="Incident not found"
         )
 
-    # Require notes before resolving an incident
     if data.status == "resolved" and not data.resolution_notes:
-
         raise HTTPException(
             status_code=400,
             detail=(
@@ -362,12 +359,9 @@ def update_incident_status(
             )
         )
 
-    # Capture previous status
     previous_status = incident.status
 
-    # Prevent duplicate history records
     if previous_status == data.status:
-
         raise HTTPException(
             status_code=400,
             detail="Incident already has this status."
@@ -375,7 +369,6 @@ def update_incident_status(
 
     try:
 
-        # Update current incident status
         incident.status = data.status
 
         if data.status == "resolved":
@@ -388,7 +381,6 @@ def update_incident_status(
             incident.resolution_notes = None
             incident.resolved_at = None
 
-        # Create status history record
         history_record = models.IncidentStatusHistory(
             incident_id=incident.id,
             previous_status=previous_status,
@@ -402,7 +394,6 @@ def update_incident_status(
 
         db.add(history_record)
 
-        # Save incident and history together
         db.commit()
         db.refresh(incident)
 
@@ -442,7 +433,6 @@ def get_incident_status_history(
     db: Session = Depends(get_db)
 ):
 
-    # Check whether the incident exists
     incident = (
         db.query(models.Incident)
         .filter(models.Incident.id == incident_db_id)
@@ -450,13 +440,11 @@ def get_incident_status_history(
     )
 
     if incident is None:
-
         raise HTTPException(
             status_code=404,
             detail="Incident not found"
         )
 
-    # Retrieve all status history records
     history_records = (
         db.query(models.IncidentStatusHistory)
         .filter(
@@ -525,7 +513,7 @@ def get_historical_investigations(
 
 
 # --------------------------------------------------
-# 16. Retrieve feature evidence for a live incident
+# 16. Retrieve feature evidence for a live SMD incident
 # --------------------------------------------------
 
 @app.get("/incidents/{incident_db_id}/features")
@@ -541,10 +529,18 @@ def get_incident_features(
     )
 
     if incident is None:
-
         raise HTTPException(
             status_code=404,
             detail="Incident not found"
+        )
+
+    if incident.incident_id.startswith("SYS-"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This is a system-metrics incident. "
+                "Use the system-metrics investigation endpoint."
+            )
         )
 
     features = (
@@ -571,7 +567,7 @@ def get_incident_features(
 
 
 # --------------------------------------------------
-# 17. Investigate a live incident
+# 17. Investigate a live SMD incident
 # --------------------------------------------------
 
 @app.get("/incidents/{incident_db_id}/investigation")
@@ -587,10 +583,19 @@ def investigate_incident(
     )
 
     if incident is None:
-
         raise HTTPException(
             status_code=404,
             detail="Incident not found"
+        )
+
+    if incident.incident_id.startswith("SYS-"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This is a system-metrics incident. "
+                "Use /system-metrics/incidents/"
+                f"{incident_db_id}/investigation instead."
+            )
         )
 
     features = (
@@ -603,7 +608,6 @@ def investigate_incident(
     )
 
     if len(features) != EXPECTED_FEATURE_COUNT:
-
         raise HTTPException(
             status_code=400,
             detail=(
@@ -630,7 +634,6 @@ def investigate_incident(
             len(training_means) != EXPECTED_FEATURE_COUNT
             or len(training_stds) != EXPECTED_FEATURE_COUNT
         ):
-
             raise ValueError(
                 "Training statistics do not match the expected 30 features."
             )
@@ -639,7 +642,6 @@ def investigate_incident(
             not np.all(np.isfinite(training_means))
             or not np.all(np.isfinite(training_stds))
         ):
-
             raise ValueError(
                 "Training statistics contain invalid numerical values."
             )
@@ -659,16 +661,13 @@ def investigate_incident(
         feature_index = feature.feature
 
         if not 0 <= feature_index < EXPECTED_FEATURE_COUNT:
-
             raise HTTPException(
                 status_code=500,
                 detail=f"Invalid feature index: {feature_index}"
             )
 
         incident_value = float(feature.feature_value)
-
         training_mean = float(training_means[feature_index])
-
         training_std = float(training_stds[feature_index])
 
         safe_std = max(training_std, MIN_STD)
@@ -681,7 +680,6 @@ def investigate_incident(
         ) / safe_std
 
         if not np.isfinite(z_score):
-
             raise HTTPException(
                 status_code=500,
                 detail=f"Invalid Z-score for feature {feature_index}"
@@ -729,3 +727,12 @@ def investigate_incident(
             "column numbers are provided separately."
         )
     }
+
+
+# --------------------------------------------------
+# 18. Register System Metrics ML router
+# --------------------------------------------------
+
+app.include_router(system_metrics_router)
+
+print("System Metrics ML router registered successfully!")
