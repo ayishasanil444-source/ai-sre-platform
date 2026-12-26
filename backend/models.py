@@ -1,18 +1,30 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Float,
+    DateTime,
+    Text,
+    ForeignKey,
+    UniqueConstraint,
+)
+
 from backend.database import Base
 
+
+# --------------------------------------------------
+# 1. Incident model
+# --------------------------------------------------
 
 class Incident(Base):
 
     __tablename__ = "incidents"
 
-    # Unique database ID
     id = Column(Integer, primary_key=True, index=True)
 
-    # Human-readable incident reference
     incident_id = Column(
         String(50),
         unique=True,
@@ -20,21 +32,134 @@ class Incident(Base):
         nullable=False
     )
 
-    # ML model prediction score
     anomaly_score = Column(Float, nullable=False)
 
-    # Incident severity
     severity = Column(String(20), nullable=False)
 
-    # Incident status
     status = Column(
         String(20),
         default="open",
         nullable=False
     )
 
-    # Date and time of incident creation
+    resolution_notes = Column(Text, nullable=True)
+
+    resolved_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
     created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+
+# --------------------------------------------------
+# 2. Incident feature model
+# --------------------------------------------------
+
+class IncidentFeature(Base):
+
+    __tablename__ = "incident_features"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    feature = Column(Integer, nullable=False)
+
+    feature_value = Column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "incident_id",
+            "feature",
+            name="uq_incident_feature"
+        ),
+    )
+
+
+# --------------------------------------------------
+# 3. Historical investigation feature model
+# --------------------------------------------------
+
+class HistoricalInvestigationFeature(Base):
+
+    __tablename__ = "historical_investigation_features"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    historical_incident_id = Column(
+        String(50),
+        nullable=False,
+        index=True
+    )
+
+    feature = Column(Integer, nullable=False)
+
+    training_mean = Column(Float, nullable=False)
+
+    training_std = Column(Float, nullable=False)
+
+    incident_mean = Column(Float, nullable=False)
+
+    standardised_deviation = Column(Float, nullable=False)
+
+    incident_start = Column(Integer, nullable=False)
+
+    incident_end = Column(Integer, nullable=False)
+
+    incident_duration = Column(Integer, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "historical_incident_id",
+            "feature",
+            name="uq_historical_incident_feature"
+        ),
+    )
+
+
+# --------------------------------------------------
+# 4. Incident status history model
+# --------------------------------------------------
+
+class IncidentStatusHistory(Base):
+
+    __tablename__ = "incident_status_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    previous_status = Column(
+        String(20),
+        nullable=True
+    )
+
+    new_status = Column(
+        String(20),
+        nullable=False
+    )
+
+    change_notes = Column(
+        Text,
+        nullable=True
+    )
+
+    changed_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False
