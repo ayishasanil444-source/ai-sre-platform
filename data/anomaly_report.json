@@ -1,0 +1,119 @@
+{
+    "project": "AI SRE Incident Resolution Platform",
+    "model": "Isolation Forest",
+    "dataset_records": 294,
+    "training_records": 235,
+    "testing_records": 59,
+    "detected_anomalies": 1,
+    "anomalies": [
+        {
+            "record_index": 239,
+            "timestamp": "2026-12-26 10:19:33.768330+00:00",
+            "status": "anomaly",
+            "anomaly_score": -0.00549,
+            "feature_values": {
+                "cpu_usage": 32.9,
+                "memory_usage": 83.2,
+                "network_sent_bytes_per_sec": 12061.4526,
+                "network_received_bytes_per_sec": 32616.886,
+                "cpu_rolling_mean": 25.82,
+                "cpu_rolling_std": 8.8429,
+                "cpu_rolling_max": 36.3,
+                "memory_rolling_mean": 81.32
+            },
+            "feature_explanations": [
+                {
+                    "feature": "cpu_usage",
+                    "observed_value": 32.9,
+                    "training_mean": 24.92,
+                    "z_score": 0.7126,
+                    "direction": "Higher than training average",
+                    "indicator": "Within expected range"
+                },
+                {
+                    "feature": "memory_usage",
+                    "observed_value": 83.2,
+                    "training_mean": 80.6719,
+                    "z_score": 2.2021,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                },
+                {
+                    "feature": "network_sent_bytes_per_sec",
+                    "observed_value": 12061.4526,
+                    "training_mean": 3164.569,
+                    "z_score": 2.0929,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                },
+                {
+                    "feature": "network_received_bytes_per_sec",
+                    "observed_value": 32616.886,
+                    "training_mean": 2831.3125,
+                    "z_score": 6.3632,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                },
+                {
+                    "feature": "cpu_rolling_mean",
+                    "observed_value": 25.82,
+                    "training_mean": 25.475,
+                    "z_score": 0.0353,
+                    "direction": "Higher than training average",
+                    "indicator": "Within expected range"
+                },
+                {
+                    "feature": "cpu_rolling_std",
+                    "observed_value": 8.8429,
+                    "training_mean": 5.8782,
+                    "z_score": 0.4269,
+                    "direction": "Higher than training average",
+                    "indicator": "Within expected range"
+                },
+                {
+                    "feature": "cpu_rolling_max",
+                    "observed_value": 36.3,
+                    "training_mean": 33.8017,
+                    "z_score": 0.1466,
+                    "direction": "Higher than training average",
+                    "indicator": "Within expected range"
+                },
+                {
+                    "feature": "memory_rolling_mean",
+                    "observed_value": 81.32,
+                    "training_mean": 80.731,
+                    "z_score": 0.5534,
+                    "direction": "Higher than training average",
+                    "indicator": "Within expected range"
+                }
+            ],
+            "unusual_features": [
+                {
+                    "feature": "memory_usage",
+                    "observed_value": 83.2,
+                    "training_mean": 80.6719,
+                    "z_score": 2.2021,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                },
+                {
+                    "feature": "network_sent_bytes_per_sec",
+                    "observed_value": 12061.4526,
+                    "training_mean": 3164.569,
+                    "z_score": 2.0929,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                },
+                {
+                    "feature": "network_received_bytes_per_sec",
+                    "observed_value": 32616.886,
+                    "training_mean": 2831.3125,
+                    "z_score": 6.3632,
+                    "direction": "Higher than training average",
+                    "indicator": "Unusual"
+                }
+            ],
+            "investigation_summary": "Statistically unusual feature values were identified in: memory_usage, network_sent_bytes_per_sec, network_received_bytes_per_sec. The strongest deviation from the training mean was observed in network_received_bytes_per_sec. Further investigation is required to establish the cause."
+        }
+    ]
+}
