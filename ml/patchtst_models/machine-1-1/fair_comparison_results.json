@@ -1,0 +1,66 @@
+{
+    "experiment": "PatchTST vs Isolation Forest",
+    "machine": "machine-1-1",
+    "dataset": "ServerMachineDataset",
+    "training_ratio": 0.8,
+    "validation_ratio": 0.19999999999999996,
+    "input_features": 38,
+    "context_length": 64,
+    "test_start_index": 64,
+    "test_windows": 28415,
+    "results": [
+        {
+            "method": "Isolation Forest",
+            "training_observations": 22783,
+            "validation_observations": 5696,
+            "input_features": 38,
+            "threshold_percentile": 99.0,
+            "anomaly_threshold": 0.18472100871812133,
+            "test_windows": 28415,
+            "accuracy": 0.8539503783213092,
+            "precision": 0.29955947136563876,
+            "recall": 0.4038604305864885,
+            "f1_score": 0.34397723680050585,
+            "roc_auc": 0.7653136043513246,
+            "confusion_matrix": [
+                [
+                    23177,
+                    2544
+                ],
+                [
+                    1606,
+                    1088
+                ]
+            ],
+            "predicted_anomalies": 3632,
+            "actual_anomalies": 2694
+        },
+        {
+            "method": "PatchTST",
+            "training_observations": 22783,
+            "validation_observations": 5696,
+            "input_features": 38,
+            "threshold_percentile": 99.0,
+            "anomaly_threshold": 1.6476647377014162,
+            "test_windows": 28415,
+            "accuracy": 0.9172972021819461,
+            "precision": 0.5552699228791774,
+            "recall": 0.6414253897550112,
+            "f1_score": 0.5952462969342059,
+            "roc_auc": 0.9300693897426575,
+            "confusion_matrix": [
+                [
+                    24337,
+                    1384
+                ],
+                [
+                    966,
+                    1728
+                ]
+            ],
+            "predicted_anomalies": 3112,
+            "actual_anomalies": 2694
+        }
+    ],
+    "comparison_note": "Both models use the same machine, 38 input features, 80/20 chronological training-validation split, 99th-percentile threshold calibration and aligned test observations. PatchTST was trained previously; Isolation Forest was retrained for this comparison."
+}

@@ -1,3 +1,4 @@
+from backend.patchtst_api import router as patchtst_router
 from pathlib import Path
 from uuid import uuid4
 from datetime import datetime, timezone
@@ -1290,4 +1291,10 @@ def get_incident_timeline(
 app.include_router(system_metrics_router)
 
 print("System Metrics ML router registered successfully!")
+# --------------------------------------------------
+# 24. REGISTER PATCHTST EXPERIMENTAL ML ROUTER
+# --------------------------------------------------
 
+app.include_router(patchtst_router)
+
+print("PatchTST experimental ML router registered successfully!")
