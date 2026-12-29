@@ -559,3 +559,30 @@
 .incident-link:hover {
   text-decoration: underline;
 }
+/* Sidebar navigation buttons */
+
+.sidebar-nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: #a8b5c7;
+  background: transparent;
+  border: none;
+  padding: 13px 15px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.sidebar-nav button:hover:not(:disabled),
+.sidebar-nav button.active {
+  color: #38bdf8;
+  background: #1e293b;
+}
+
+.sidebar-nav button:disabled {
+  color: #64748b;
+  cursor: not-allowed;
+  opacity: 0.6;
+}

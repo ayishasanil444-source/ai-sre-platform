@@ -9,6 +9,7 @@ import IncidentTable from "./components/IncidentTable";
 
 import IncidentDetails from "./pages/IncidentDetails";
 import HistoricalInvestigations from "./pages/HistoricalInvestigations";
+import RCAWorkspace from "./pages/RCAWorkspace";
 
 import {
   getIncidents,
@@ -17,45 +18,30 @@ import {
 
 import "./App.css";
 
-type Page = "dashboard" | "historical";
+type Page = "dashboard" | "historical" | "rca";
 
 function App() {
-
-  // --------------------------------------------------
   // 1. Application states
-  // --------------------------------------------------
 
   const [incidents, setIncidents] = useState<Incident[]>([]);
-
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState<string | null>(null);
 
-  // Selected incident database ID
   const [selectedIncidentId, setSelectedIncidentId] =
     useState<number | null>(null);
 
-  // Current page
   const [currentPage, setCurrentPage] =
     useState<Page>("dashboard");
 
-
-  // --------------------------------------------------
   // 2. Fetch incident records
-  // --------------------------------------------------
 
   const refreshIncidents = useCallback(async () => {
-
     try {
-
       setError(null);
 
       const data = await getIncidents();
-
       setIncidents(data);
-
     } catch (err) {
-
       setError(
         err instanceof Error
           ? err.message
@@ -64,38 +50,25 @@ function App() {
 
       throw err;
     }
-
   }, []);
 
-
-  // --------------------------------------------------
   // 3. Load dashboard data
-  // --------------------------------------------------
 
   useEffect(() => {
-
     async function loadDashboard() {
-
       try {
-
         await refreshIncidents();
-
       } catch {
-        // Error is already stored in state
+        // Error is already stored in state.
       } finally {
-
         setLoading(false);
       }
     }
 
     loadDashboard();
-
   }, [refreshIncidents]);
 
-
-  // --------------------------------------------------
   // 4. Calculate dashboard metrics
-  // --------------------------------------------------
 
   const totalIncidents = incidents.length;
 
@@ -114,45 +87,26 @@ function App() {
       incident.status.toLowerCase() === "resolved"
   ).length;
 
-
-  // --------------------------------------------------
   // 5. Navigation function
-  // --------------------------------------------------
 
   function handleNavigation(page: Page) {
-
     setCurrentPage(page);
-
     setSelectedIncidentId(null);
   }
 
-
-  // --------------------------------------------------
   // 6. Main application layout
-  // --------------------------------------------------
 
   return (
-
     <div className="app-container">
-
-      {/* Sidebar */}
 
       <Sidebar
         currentPage={currentPage}
         onNavigate={handleNavigation}
       />
 
-
-      {/* Main content */}
-
       <main className="main-content">
 
         <Navbar />
-
-
-        {/* ------------------------------------------ */}
-        {/* Incident Details Page */}
-        {/* ------------------------------------------ */}
 
         {selectedIncidentId !== null ? (
 
@@ -161,23 +115,15 @@ function App() {
             onBack={() => setSelectedIncidentId(null)}
           />
 
-
         ) : currentPage === "historical" ? (
-
-
-          /* ---------------------------------------- */
-          /* Historical Investigations Page */
-          /* ---------------------------------------- */
 
           <HistoricalInvestigations />
 
+        ) : currentPage === "rca" ? (
+
+          <RCAWorkspace />
 
         ) : (
-
-
-          /* ---------------------------------------- */
-          /* Main Dashboard */
-          /* ---------------------------------------- */
 
           <section className="dashboard-content">
 
@@ -187,18 +133,11 @@ function App() {
               Intelligent Incident Detection and Resolution
             </p>
 
-
-            {/* Dashboard loading state */}
-
             {loading ? (
 
               <p>Loading dashboard metrics...</p>
 
-
             ) : error ? (
-
-
-              /* Error message */
 
               <div role="alert">
 
@@ -206,13 +145,11 @@ function App() {
 
                 <button
                   onClick={() => {
-
                     setLoading(true);
 
                     refreshIncidents()
                       .catch(() => {})
                       .finally(() => setLoading(false));
-
                   }}
                 >
                   Retry
@@ -220,11 +157,7 @@ function App() {
 
               </div>
 
-
             ) : (
-
-
-              /* Dashboard metric cards */
 
               <div className="metrics-grid">
 
@@ -257,43 +190,29 @@ function App() {
                 />
 
               </div>
-
             )}
 
-
-            {/* Incident chart */}
-
             <div className="dashboard-charts">
-
               <IncidentChart />
-
             </div>
-
-
-            {/* Incident table */}
 
             <div className="dashboard-table">
 
               {!loading && !error && (
-
                 <IncidentTable
                   incidents={incidents}
                   onStatusUpdated={refreshIncidents}
                   onSelectIncident={setSelectedIncidentId}
                 />
-
               )}
 
             </div>
 
           </section>
-
         )}
 
       </main>
-
     </div>
-
   );
 }
 
