@@ -1,6 +1,9 @@
 
 import pytest
 
+import backend.main as main_module
+from backend import models
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -42,12 +45,10 @@ Base.metadata.create_all(bind=test_engine)
 # ==========================================
 
 def override_get_db():
-
     db = TestingSessionLocal()
 
     try:
         yield db
-
     finally:
         db.close()
 
@@ -75,6 +76,32 @@ def reset_database():
     yield
 
     Base.metadata.drop_all(bind=test_engine)
+
+
+# ==========================================
+# HELPER: CREATE TEST INCIDENT
+# ==========================================
+
+def create_test_incident(incident_id="SMD-TEST-001"):
+
+    db = TestingSessionLocal()
+
+    try:
+        incident = models.Incident(
+            incident_id=incident_id,
+            anomaly_score=0.95,
+            severity="high",
+            status="open",
+        )
+
+        db.add(incident)
+        db.commit()
+        db.refresh(incident)
+
+        return incident.id
+
+    finally:
+        db.close()
 
 
 # ==========================================
@@ -264,3 +291,178 @@ def test_update_nonexistent_incident():
     )
 
     assert response.status_code == 404
+
+
+# ==========================================
+# LANGGRAPH API INTEGRATION TESTS
+# ==========================================
+
+# TEST 11: SUCCESSFUL LANGGRAPH API INVESTIGATION
+
+def test_successful_langgraph_api_investigation(monkeypatch):
+
+    database_id = create_test_incident()
+
+    def fake_graph(**kwargs):
+
+        return {
+            "status": "success",
+            "workflow": "langgraph_incident_investigation",
+            "incident_id": "SMD-TEST-001",
+            "incident_db_id": database_id,
+            "completed_steps": [
+                "incident_loaded",
+                "evidence_prepared",
+                "llm_rca_generated",
+                "report_validated",
+            ],
+            "evidence": {
+                "severity": "high"
+            },
+            "rag_context": {},
+            "rca": {
+                "status": "success"
+            },
+            "safety_note": "Does not execute remediation actions.",
+        }
+
+    monkeypatch.setattr(
+        main_module,
+        "run_investigation_graph",
+        fake_graph,
+    )
+
+    response = client.post(
+        f"/incidents/{database_id}/investigation-graph"
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["status"] == "success"
+    assert result["incident_id"] == "SMD-TEST-001"
+    assert result["workflow"] == (
+        "langgraph_incident_investigation"
+    )
+    assert len(result["completed_steps"]) == 4
+
+
+# TEST 12: NONEXISTENT LANGGRAPH INCIDENT
+
+def test_langgraph_nonexistent_incident():
+
+    response = client.post(
+        "/incidents/99999/investigation-graph"
+    )
+
+    assert response.status_code == 404
+
+
+# TEST 13: LANGGRAPH RCA FAILURE
+
+def test_langgraph_rca_failure(monkeypatch):
+
+    database_id = create_test_incident()
+
+    def failing_graph(**kwargs):
+
+        return {
+            "status": "error",
+            "workflow": "langgraph_incident_investigation",
+            "incident_db_id": database_id,
+            "completed_steps": [
+                "incident_loaded",
+                "evidence_prepared",
+            ],
+            "error": "LLM RCA generation failed.",
+        }
+
+    monkeypatch.setattr(
+        main_module,
+        "run_investigation_graph",
+        failing_graph,
+    )
+
+    response = client.post(
+        f"/incidents/{database_id}/investigation-graph"
+    )
+
+    assert response.status_code == 502
+
+    assert "LLM RCA generation failed" in (
+        response.json()["detail"]["error"]
+    )
+
+
+# TEST 14: SMD LOADER SELECTION
+
+def test_langgraph_selects_smd_loader(monkeypatch):
+
+    database_id = create_test_incident("SMD-TEST-002")
+
+    captured = {}
+
+    def fake_graph(**kwargs):
+
+        captured.update(kwargs)
+
+        return {
+            "status": "success",
+            "incident_id": "SMD-TEST-002",
+            "completed_steps": [],
+        }
+
+    monkeypatch.setattr(
+        main_module,
+        "run_investigation_graph",
+        fake_graph,
+    )
+
+    response = client.post(
+        f"/incidents/{database_id}/investigation-graph"
+    )
+
+    assert response.status_code == 200
+
+    assert (
+        captured["investigation_loader"].__name__
+        == "investigate_incident"
+    )
+
+
+# TEST 15: SYSTEM METRICS LOADER SELECTION
+
+def test_langgraph_selects_system_metrics_loader(monkeypatch):
+
+    database_id = create_test_incident("SYS-TEST-001")
+
+    captured = {}
+
+    def fake_graph(**kwargs):
+
+        captured.update(kwargs)
+
+        return {
+            "status": "success",
+            "incident_id": "SYS-TEST-001",
+            "completed_steps": [],
+        }
+
+    monkeypatch.setattr(
+        main_module,
+        "run_investigation_graph",
+        fake_graph,
+    )
+
+    response = client.post(
+        f"/incidents/{database_id}/investigation-graph"
+    )
+
+    assert response.status_code == 200
+
+    assert (
+        captured["investigation_loader"].__name__
+        == "investigate_system_metrics_incident"
+    )
+

@@ -12,6 +12,11 @@ from sqlalchemy.orm import Session
 
 from backend import models
 from backend.database import get_db
+from backend.rca import (
+    generate_root_cause_hypotheses,
+    generate_hypothesis_summary,
+)
+from backend.rag_context import retrieve_incident_context
 
 
 # --------------------------------------------------
@@ -320,6 +325,76 @@ def investigate_system_metrics_incident(
         if item["indicator"] == "Unusual"
     ]
 
+    # --------------------------------------------------
+    # 6. ROOT CAUSE HYPOTHESIS GENERATION
+    # --------------------------------------------------
+
+    # Generate possible root causes using unusual
+    # System Metrics features and their Z-scores.
+    root_cause_hypotheses = generate_root_cause_hypotheses(
+        unusual_features
+    )
+
+    # Generate a summary of the hypotheses.
+    hypothesis_summary = generate_hypothesis_summary(
+        root_cause_hypotheses
+    )
+
+    # --------------------------------------------------
+    # 7. RAG CONTEXT RETRIEVAL
+    # --------------------------------------------------
+
+    # Build a semantic search query using the incident
+    # details and the most unusual system metrics.
+
+    query_parts = [
+        "System metrics anomaly investigation",
+        f"Incident ID: {incident.incident_id}",
+        f"Severity: {incident.severity}",
+        f"Anomaly score: {incident.anomaly_score}"
+    ]
+
+    # Include the five most unusual features.
+    for feature in investigation_results[:5]:
+
+        query_parts.append(
+            f"Metric: {feature['feature_name']}, "
+            f"observed value: {feature['feature_value']}, "
+            f"Z-score: {feature['z_score']}, "
+            f"indicator: {feature['indicator']}"
+        )
+
+    rag_query = ". ".join(query_parts)
+
+    # Retrieve similar incidents and troubleshooting runbooks.
+    # The investigation continues even if retrieval fails.
+    try:
+
+        rag_context = retrieve_incident_context(
+            query=rag_query,
+            incident_limit=3,
+            runbook_limit=3
+        )
+
+    except Exception as error:
+
+        rag_context = {
+            "status": "unavailable",
+            "query": rag_query,
+            "similar_incidents": [],
+            "recommended_runbooks": [],
+            "retrieval_errors": [
+                {
+                    "source": "rag_context",
+                    "message": str(error)
+                }
+            ]
+        }
+
+    # --------------------------------------------------
+    # 8. FINAL INVESTIGATION RESPONSE
+    # --------------------------------------------------
+
     return {
 
         "incident_id": incident.incident_id,
@@ -342,12 +417,24 @@ def investigate_system_metrics_incident(
 
         "safeguarded_features": safeguarded_features,
 
+        "root_cause_hypotheses": root_cause_hypotheses,
+
+        "hypothesis_summary": hypothesis_summary,
+
+        "rag_context": rag_context,
+
         "investigation_note": (
             "Features are ranked by absolute Z-score against "
             "the Isolation Forest training baseline. A Z-score "
             "threshold of 2 is used as a statistical indicator. "
-            "These deviations are not confirmed root causes."
+            "Root-cause hypotheses are generated using "
+            "named feature combinations. They are possible "
+            "explanations and are not confirmed root causes. "
+            "Historical incidents and troubleshooting runbooks "
+            "are retrieved using semantic similarity. Retrieved "
+            "records provide supporting context and do not "
+            "confirm the actual root cause. Further investigation "
+            "is required to validate all hypotheses."
         )
 
     }
-

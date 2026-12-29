@@ -1,0 +1,1060 @@
+from pathlib import Path
+from uuid import uuid4
+from datetime import datetime, timezone
+
+import joblib
+import numpy as np
+
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
+
+from backend.database import engine, Base, get_db
+from backend import models
+from backend.system_metrics import router as system_metrics_router
+from backend.rag_context import retrieve_incident_context
+from backend.smd_pot import predict_anomalies, load_smd_model
+from backend.llm_rca import generate_llm_rca
+
+
+# --------------------------------------------------
+# 1. DATABASE INITIALIZATION
+# --------------------------------------------------
+
+Base.metadata.create_all(bind=engine)
+
+
+# --------------------------------------------------
+# 2. FASTAPI APPLICATION
+# --------------------------------------------------
+
+app = FastAPI(
+    title="AI SRE Incident Detection Platform",
+    description="AI-powered infrastructure anomaly detection and incident investigation API",
+    version="2.0.0"
+)
+
+
+# --------------------------------------------------
+# 3. CORS CONFIGURATION
+# --------------------------------------------------
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# --------------------------------------------------
+# 4. LOAD ORIGINAL SMD MACHINE LEARNING MODEL
+# --------------------------------------------------
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = BASE_DIR / "ml" / "isolation_forest_pipeline.pkl"
+
+if not MODEL_PATH.exists():
+    raise FileNotFoundError(
+        f"ML model not found at: {MODEL_PATH}"
+    )
+
+model = joblib.load(MODEL_PATH)
+
+print("Original SMD ML model loaded successfully!")
+
+
+# --------------------------------------------------
+# 5. ORIGINAL SMD FEATURE-COLUMN MAPPING
+# --------------------------------------------------
+
+ORIGINAL_SMD_COLUMNS = [
+    0, 1, 2, 3, 5, 6, 8, 9, 10, 11,
+    12, 13, 14, 15, 18, 19, 20, 21, 22,
+    23, 24, 25, 27, 29, 30, 31, 32, 33,
+    34, 35
+]
+
+EXPECTED_FEATURE_COUNT = 30
+
+MIN_STD = 1e-8
+
+
+# --------------------------------------------------
+# 6. SEVERITY CLASSIFICATION
+# --------------------------------------------------
+
+def classify_severity(anomaly_score):
+
+    if anomaly_score <= -0.20:
+        return "critical"
+
+    elif anomaly_score <= -0.15:
+        return "high"
+
+    elif anomaly_score <= -0.10:
+        return "medium"
+
+    else:
+        return "low"
+
+
+# --------------------------------------------------
+# 7. REQUEST VALIDATION MODELS
+# --------------------------------------------------
+
+class PredictionRequest(BaseModel):
+
+    features: list[float] = Field(
+        ...,
+        min_length=30,
+        max_length=30,
+        description="Exactly 30 numerical feature values"
+    )
+
+    @field_validator("features")
+    @classmethod
+    def validate_features(cls, values):
+
+        if not all(np.isfinite(value) for value in values):
+            raise ValueError(
+                "Feature values must be finite numbers."
+            )
+
+        return values
+
+
+class IncidentStatusUpdate(BaseModel):
+
+    status: str
+
+    resolution_notes: str | None = None
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value):
+
+        allowed_statuses = [
+            "open",
+            "investigating",
+            "resolved"
+        ]
+
+        if value not in allowed_statuses:
+            raise ValueError(
+                "Status must be open, investigating, or resolved."
+            )
+
+        return value
+
+    @field_validator("resolution_notes")
+    @classmethod
+    def validate_resolution_notes(cls, value):
+
+        if value is not None:
+            value = value.strip()
+
+            if len(value) > 5000:
+                raise ValueError(
+                    "Resolution notes cannot exceed 5000 characters."
+                )
+
+        return value
+
+
+# --------------------------------------------------
+# 8. HOME ENDPOINT
+# --------------------------------------------------
+
+@app.get("/")
+def home():
+
+    return {
+        "message": "Welcome to AI SRE Incident Detection Platform",
+        "status": "Running",
+        "version": "2.0.0"
+    }
+
+
+# --------------------------------------------------
+# 9. HEALTH ENDPOINT
+# --------------------------------------------------
+
+@app.get("/health")
+def health_check():
+
+    return {
+        "status": "Healthy",
+        "model_loaded": model is not None
+    }
+
+
+# --------------------------------------------------
+# 10. ORIGINAL SMD ANOMALY PREDICTION ENDPOINT
+# --------------------------------------------------
+
+@app.post("/predict")
+def predict_anomaly(
+    data: PredictionRequest,
+    db: Session = Depends(get_db)
+):
+
+    input_data = np.array(
+        data.features,
+        dtype=float
+    ).reshape(1, EXPECTED_FEATURE_COUNT)
+
+    try:
+
+        prediction = int(model.predict(input_data)[0])
+
+        anomaly_score = float(
+            model.decision_function(input_data)[0]
+        )
+
+    except Exception as error:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(error)}"
+        )
+
+    if prediction == 1:
+
+        return {
+            "prediction": "Normal",
+            "anomaly_score": round(anomaly_score, 6),
+            "status": "No anomaly detected",
+            "incident": None
+        }
+
+    incident_id = f"INC-{uuid4().hex[:8].upper()}"
+
+    severity = classify_severity(anomaly_score)
+
+    new_incident = models.Incident(
+        incident_id=incident_id,
+        anomaly_score=anomaly_score,
+        severity=severity,
+        status="open"
+    )
+
+    try:
+
+        db.add(new_incident)
+        db.flush()
+
+        feature_records = []
+
+        for feature_index, feature_value in enumerate(data.features):
+
+            feature_record = models.IncidentFeature(
+                incident_id=new_incident.id,
+                feature=feature_index,
+                feature_value=float(feature_value)
+            )
+
+            feature_records.append(feature_record)
+
+        db.add_all(feature_records)
+
+        db.commit()
+        db.refresh(new_incident)
+
+    except Exception as error:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to save incident and evidence: {str(error)}"
+        )
+
+    return {
+        "prediction": "Anomaly",
+        "anomaly_score": round(anomaly_score, 6),
+        "status": "Potential incident detected",
+        "incident": {
+            "id": new_incident.id,
+            "incident_id": new_incident.incident_id,
+            "severity": new_incident.severity,
+            "status": new_incident.status,
+            "created_at": new_incident.created_at.isoformat(),
+            "features_saved": len(feature_records)
+        }
+    }
+
+
+# --------------------------------------------------
+# 11. RETRIEVE ALL LIVE INCIDENTS
+# --------------------------------------------------
+
+@app.get("/incidents")
+def get_incidents(db: Session = Depends(get_db)):
+
+    incidents = (
+        db.query(models.Incident)
+        .order_by(models.Incident.created_at.desc())
+        .all()
+    )
+
+    return incidents
+
+
+# --------------------------------------------------
+# 12. RETRIEVE ONE LIVE INCIDENT
+# --------------------------------------------------
+
+@app.get("/incidents/{incident_db_id}")
+def get_incident(
+    incident_db_id: int,
+    db: Session = Depends(get_db)
+):
+
+    incident = (
+        db.query(models.Incident)
+        .filter(models.Incident.id == incident_db_id)
+        .first()
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    return incident
+
+
+# --------------------------------------------------
+# 13. UPDATE INCIDENT STATUS AND RECORD STATUS HISTORY
+# --------------------------------------------------
+
+@app.patch("/incidents/{incident_db_id}/status")
+def update_incident_status(
+    incident_db_id: int,
+    data: IncidentStatusUpdate,
+    db: Session = Depends(get_db)
+):
+
+    incident = (
+        db.query(models.Incident)
+        .filter(models.Incident.id == incident_db_id)
+        .first()
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    if data.status == "resolved" and not data.resolution_notes:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Resolution notes are required "
+                "before an incident can be resolved."
+            )
+        )
+
+    previous_status = incident.status
+
+    if previous_status == data.status:
+        raise HTTPException(
+            status_code=400,
+            detail="Incident already has this status."
+        )
+
+    try:
+
+        incident.status = data.status
+
+        if data.status == "resolved":
+
+            incident.resolution_notes = data.resolution_notes
+            incident.resolved_at = datetime.now(timezone.utc)
+
+        else:
+
+            incident.resolution_notes = None
+            incident.resolved_at = None
+
+        history_record = models.IncidentStatusHistory(
+            incident_id=incident.id,
+            previous_status=previous_status,
+            new_status=data.status,
+            change_notes=(
+                data.resolution_notes
+                if data.status == "resolved"
+                else None
+            )
+        )
+
+        db.add(history_record)
+
+        db.commit()
+        db.refresh(incident)
+
+    except Exception as error:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Failed to update incident and history: "
+                f"{str(error)}"
+            )
+        )
+
+    return {
+        "message": "Incident updated successfully",
+        "incident_id": incident.incident_id,
+        "previous_status": previous_status,
+        "status": incident.status,
+        "resolution_notes": incident.resolution_notes,
+        "resolved_at": (
+            incident.resolved_at.isoformat()
+            if incident.resolved_at
+            else None
+        )
+    }
+
+
+# --------------------------------------------------
+# 14. RETRIEVE INCIDENT STATUS HISTORY
+# --------------------------------------------------
+
+@app.get("/incidents/{incident_db_id}/history")
+def get_incident_status_history(
+    incident_db_id: int,
+    db: Session = Depends(get_db)
+):
+
+    incident = (
+        db.query(models.Incident)
+        .filter(models.Incident.id == incident_db_id)
+        .first()
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    history_records = (
+        db.query(models.IncidentStatusHistory)
+        .filter(
+            models.IncidentStatusHistory.incident_id == incident_db_id
+        )
+        .order_by(
+            models.IncidentStatusHistory.changed_at.asc()
+        )
+        .all()
+    )
+
+    return {
+        "incident_id": incident.incident_id,
+        "incident_db_id": incident.id,
+        "total_changes": len(history_records),
+        "history": [
+            {
+                "id": record.id,
+                "previous_status": record.previous_status,
+                "new_status": record.new_status,
+                "change_notes": record.change_notes,
+                "changed_at": record.changed_at.isoformat()
+            }
+            for record in history_records
+        ]
+    }
+
+
+# --------------------------------------------------
+# 15. RETRIEVE HISTORICAL INVESTIGATION FEATURES
+# --------------------------------------------------
+
+@app.get("/historical-investigations")
+def get_historical_investigations(
+    db: Session = Depends(get_db)
+):
+
+    records = (
+        db.query(models.HistoricalInvestigationFeature)
+        .filter(
+            models.HistoricalInvestigationFeature
+            .historical_incident_id == "INC-001"
+        )
+        .order_by(
+            models.HistoricalInvestigationFeature
+            .standardised_deviation.desc()
+        )
+        .all()
+    )
+
+    return [
+        {
+            "id": record.id,
+            "historical_incident_id": record.historical_incident_id,
+            "feature": record.feature,
+            "training_mean": record.training_mean,
+            "training_std": record.training_std,
+            "incident_mean": record.incident_mean,
+            "standardised_deviation": record.standardised_deviation,
+            "incident_start": record.incident_start,
+            "incident_end": record.incident_end,
+            "incident_duration": record.incident_duration
+        }
+        for record in records
+    ]
+
+
+# --------------------------------------------------
+# 16. RETRIEVE FEATURE EVIDENCE FOR A LIVE SMD INCIDENT
+# --------------------------------------------------
+
+@app.get("/incidents/{incident_db_id}/features")
+def get_incident_features(
+    incident_db_id: int,
+    db: Session = Depends(get_db)
+):
+
+    incident = (
+        db.query(models.Incident)
+        .filter(models.Incident.id == incident_db_id)
+        .first()
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    if incident.incident_id.startswith("SYS-"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This is a system-metrics incident. "
+                "Use the system-metrics investigation endpoint."
+            )
+        )
+
+    features = (
+        db.query(models.IncidentFeature)
+        .filter(
+            models.IncidentFeature.incident_id == incident_db_id
+        )
+        .order_by(models.IncidentFeature.feature.asc())
+        .all()
+    )
+
+    return {
+        "incident_id": incident.incident_id,
+        "features_count": len(features),
+        "features": [
+            {
+                "feature": feature.feature,
+                "feature_value": feature.feature_value,
+                "original_smd_column": ORIGINAL_SMD_COLUMNS[feature.feature]
+            }
+            for feature in features
+        ]
+    }
+
+
+# --------------------------------------------------
+# 17. INVESTIGATE A LIVE SMD INCIDENT
+# --------------------------------------------------
+
+@app.get("/incidents/{incident_db_id}/investigation")
+def investigate_incident(
+    incident_db_id: int,
+    db: Session = Depends(get_db)
+):
+
+    incident = (
+        db.query(models.Incident)
+        .filter(models.Incident.id == incident_db_id)
+        .first()
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    if incident.incident_id.startswith("SYS-"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This is a system-metrics incident. "
+                "Use /system-metrics/incidents/"
+                f"{incident_db_id}/investigation instead."
+            )
+        )
+
+    features = (
+        db.query(models.IncidentFeature)
+        .filter(
+            models.IncidentFeature.incident_id == incident_db_id
+        )
+        .order_by(models.IncidentFeature.feature.asc())
+        .all()
+    )
+
+    if len(features) != EXPECTED_FEATURE_COUNT:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Expected {EXPECTED_FEATURE_COUNT} stored features, "
+                f"but found {len(features)}."
+            )
+        )
+
+    try:
+
+        # POT incidents must use the scaler from the same
+        # machine-specific model that generated their anomaly score.
+        # Legacy incidents without machine_id use the original SMD scaler.
+        if incident.machine_id:
+            model_bundle = load_smd_model(incident.machine_id)
+            investigation_model = model_bundle["pipeline"]
+            baseline_source = f"machine_specific_pot:{incident.machine_id}"
+        else:
+            investigation_model = model
+            baseline_source = "legacy_smd_isolation_forest"
+
+        scaler = investigation_model.named_steps["scaler"]
+
+        training_means = np.asarray(
+            scaler.mean_,
+            dtype=float
+        )
+
+        training_stds = np.asarray(
+            scaler.scale_,
+            dtype=float
+        )
+
+        if (
+            len(training_means) != EXPECTED_FEATURE_COUNT
+            or len(training_stds) != EXPECTED_FEATURE_COUNT
+        ):
+            raise ValueError(
+                "Training statistics do not match the expected 30 features."
+            )
+
+        if (
+            not np.all(np.isfinite(training_means))
+            or not np.all(np.isfinite(training_stds))
+        ):
+            raise ValueError(
+                "Training statistics contain invalid numerical values."
+            )
+
+    except Exception as error:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not retrieve training statistics: {str(error)}"
+        )
+
+    investigation_results = []
+    safeguarded_features = []
+
+    for feature in features:
+
+        feature_index = feature.feature
+
+        if not 0 <= feature_index < EXPECTED_FEATURE_COUNT:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Invalid feature index: {feature_index}"
+            )
+
+        incident_value = float(feature.feature_value)
+        training_mean = float(training_means[feature_index])
+        training_std = float(training_stds[feature_index])
+
+        safe_std = max(training_std, MIN_STD)
+
+        if training_std < MIN_STD:
+            safeguarded_features.append(feature_index)
+
+        z_score = (
+            incident_value - training_mean
+        ) / safe_std
+
+        if not np.isfinite(z_score):
+            raise HTTPException(
+                status_code=500,
+                detail=f"Invalid Z-score for feature {feature_index}"
+            )
+
+        investigation_results.append({
+            "feature_index": feature_index,
+            "original_smd_column": ORIGINAL_SMD_COLUMNS[feature_index],
+            "smd_dimension": ORIGINAL_SMD_COLUMNS[feature_index] + 1,
+            "feature_value": round(incident_value, 6),
+            "training_mean": round(training_mean, 6),
+            "training_std": round(training_std, 6),
+            "z_score": round(float(z_score), 6),
+            "absolute_deviation": round(abs(float(z_score)), 6),
+            "std_safeguarded": training_std < MIN_STD
+        })
+
+    investigation_results.sort(
+        key=lambda item: item["absolute_deviation"],
+        reverse=True
+    )
+
+    # --------------------------------------------------
+    # 18. RAG CONTEXT RETRIEVAL
+    # --------------------------------------------------
+
+    # SMD feature indices do not have descriptive metric names.
+    # Include the feature index, original column, observed value
+    # and Z-score to provide evidence for semantic retrieval.
+
+    query_parts = [
+        "Server Machine Dataset infrastructure anomaly investigation",
+        f"Incident ID: {incident.incident_id}",
+        f"Severity: {incident.severity}",
+        f"Anomaly score: {incident.anomaly_score}",
+        "Historical server monitoring incident and troubleshooting"
+    ]
+
+    # Include the ten most unusual feature observations.
+    for feature in investigation_results[:10]:
+
+        query_parts.append(
+            f"Feature index: {feature['feature_index']}, "
+            f"original SMD column: {feature['original_smd_column']}, "
+            f"SMD dimension: {feature['smd_dimension']}, "
+            f"observed value: {feature['feature_value']}, "
+            f"Z-score: {feature['z_score']}"
+        )
+
+    rag_query = ". ".join(query_parts)
+
+    # Retrieve similar incidents and runbooks.
+    # RAG errors must not interrupt the statistical investigation.
+    try:
+
+        rag_context = retrieve_incident_context(
+            query=rag_query,
+            incident_limit=3,
+            runbook_limit=3
+        )
+
+    except Exception as error:
+
+        rag_context = {
+            "status": "unavailable",
+            "query": rag_query,
+            "similar_incidents": [],
+            "recommended_runbooks": [],
+            "retrieval_errors": [
+                {
+                    "source": "rag_context",
+                    "message": str(error)
+                }
+            ]
+        }
+
+    # --------------------------------------------------
+    # 19. FINAL INVESTIGATION RESPONSE
+    # --------------------------------------------------
+
+    return {
+        "incident_id": incident.incident_id,
+        "incident_db_id": incident.id,
+        "severity": incident.severity,
+        "anomaly_score": round(incident.anomaly_score, 6),
+        "features_analysed": len(investigation_results),
+        "training_baseline_source": baseline_source,
+        "top_10_unusual_features": investigation_results[:10],
+        "all_features": investigation_results,
+        "safeguarded_features": safeguarded_features,
+        "numerical_safeguard": {
+            "minimum_standard_deviation": MIN_STD,
+            "description": (
+                "Standard deviations below the minimum safeguard "
+                "are replaced by the minimum value for Z-score "
+                "calculation. This prevents division by zero "
+                "and extreme numerical instability."
+            )
+        },
+        "rag_context": rag_context,
+        "investigation_note": (
+            "Features are ranked by absolute Z-score against "
+            "the correct training baseline for this incident. "
+            "Machine-specific POT incidents use their own machine "
+            "training scaler; legacy incidents use the original SMD "
+            "scaler. These are statistical deviations, "
+            "not confirmed root causes. Feature indices refer to "
+            "positions in the 30-feature model input. Original SMD "
+            "column numbers and one-based SMD dimension identifiers "
+            "are provided separately. Historical "
+            "incidents and troubleshooting runbooks are retrieved "
+            "using semantic similarity. Retrieved records provide "
+            "supporting context and do not confirm the actual root "
+            "cause."
+        )
+    }
+
+
+# --------------------------------------------------
+# 20. GENERATE LLM-POWERED ROOT-CAUSE ANALYSIS
+# --------------------------------------------------
+
+@app.post("/incidents/{incident_db_id}/rca")
+def generate_incident_rca(
+    incident_db_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Generate an evidence-grounded RCA report for a saved SMD incident.
+
+    This endpoint reuses the existing statistical investigation and RAG
+    retrieval before asking the LLM to produce hypotheses and safe checks.
+    It does not execute remediation actions.
+    """
+
+    # Reuse the existing investigation function directly.
+    # This avoids making an unnecessary HTTP request back to this API.
+    investigation = investigate_incident(
+        incident_db_id=incident_db_id,
+        db=db
+    )
+
+    try:
+        return generate_llm_rca(investigation)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error)
+        )
+
+
+# --------------------------------------------------
+# 21. SMD MACHINE-SPECIFIC POT PREDICTION
+# --------------------------------------------------
+
+class SMDPOTPredictionRequest(BaseModel):
+
+    machine_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=32,
+        description="SMD machine identifier, e.g. machine-1-1"
+    )
+
+    features: list[list[float]] = Field(
+        ...,
+        min_length=1,
+        description="One or more observations, each containing exactly 30 values"
+    )
+
+    @field_validator("features")
+    @classmethod
+    def validate_smd_pot_features(cls, values):
+
+        for row in values:
+            if len(row) != EXPECTED_FEATURE_COUNT:
+                raise ValueError(
+                    f"Each observation must contain exactly {EXPECTED_FEATURE_COUNT} features."
+                )
+
+            if not all(np.isfinite(value) for value in row):
+                raise ValueError("Feature values must be finite numbers.")
+
+        return values
+
+
+def classify_pot_severity(anomaly_score: float, pot_threshold: float) -> str:
+    """Assign a provisional severity using the score-to-threshold ratio.
+
+    These ratios are initial operational heuristics, not clinically or
+    statistically validated severity boundaries. They can be tuned later
+    using incident outcomes and operator feedback.
+    """
+    if pot_threshold <= 0:
+        return "medium"
+
+    exceedance_ratio = anomaly_score / pot_threshold
+
+    if exceedance_ratio >= 2.0:
+        return "critical"
+    if exceedance_ratio >= 1.5:
+        return "high"
+    if exceedance_ratio >= 1.1:
+        return "medium"
+    return "low"
+
+
+@app.post("/predict-smd-pot")
+def predict_smd_pot(
+    data: SMDPOTPredictionRequest,
+    db: Session = Depends(get_db)
+):
+    """Analyse one complete machine test dataset and persist its observations.
+
+    Each request receives a unique dataset_id. Observation indices refer to
+    row positions in the submitted dataset and start at zero.
+    """
+
+    try:
+        predictions = predict_anomalies(
+            machine_id=data.machine_id,
+            features=data.features
+        )
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"SMD POT prediction failed: {str(error)}"
+        )
+
+    if len(predictions) != len(data.features):
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Prediction count does not match the number of submitted "
+                "observations. No data was saved."
+            )
+        )
+
+    # A new ID distinguishes this complete dataset submission from any
+    # previous run for the same machine.
+    dataset_id = uuid4().hex
+
+    saved_incidents = []
+    observation_records = []
+
+    try:
+        for prediction in predictions:
+            observation_index = int(prediction["observation_index"])
+
+            if not 0 <= observation_index < len(data.features):
+                raise ValueError(
+                    f"Invalid observation index: {observation_index}"
+                )
+
+            feature_values = data.features[observation_index]
+            anomaly_score = float(prediction["anomaly_score"])
+            pot_threshold = float(prediction["pot_threshold"])
+            is_anomaly = bool(prediction["is_anomaly"])
+
+            incident = None
+
+            if is_anomaly:
+                incident = models.Incident(
+                    incident_id=(
+                        f"SMD-{data.machine_id}-{uuid4().hex[:8].upper()}"
+                    ),
+                    anomaly_score=anomaly_score,
+                    severity=classify_pot_severity(
+                        anomaly_score,
+                        pot_threshold
+                    ),
+                    status="open",
+                    machine_id=data.machine_id
+                )
+
+                db.add(incident)
+                db.flush()
+
+                feature_records = [
+                    models.IncidentFeature(
+                        incident_id=incident.id,
+                        feature=feature_index,
+                        feature_value=float(feature_value)
+                    )
+                    for feature_index, feature_value in enumerate(feature_values)
+                ]
+
+                db.add_all(feature_records)
+
+                saved_incidents.append({
+                    "database_id": incident.id,
+                    "incident_id": incident.incident_id,
+                    "machine_id": incident.machine_id,
+                    "observation_index": observation_index,
+                    "severity": incident.severity,
+                    "status": incident.status,
+                    "features_saved": len(feature_records),
+                    "created_at": incident.created_at.isoformat()
+                    if incident.created_at else None
+                })
+
+            observation_records.append(
+                models.SMDObservation(
+                    dataset_id=dataset_id,
+                    machine_id=data.machine_id,
+                    observation_index=observation_index,
+                    features=[float(value) for value in feature_values],
+                    anomaly_score=anomaly_score,
+                    pot_threshold=pot_threshold,
+                    is_anomaly=1 if is_anomaly else 0,
+                    incident_db_id=incident.id if incident is not None else None
+                )
+            )
+
+        # Persist normal observations, anomalous observations, incidents,
+        # and incident feature evidence in one database transaction.
+        db.add_all(observation_records)
+        db.commit()
+
+    except Exception as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to save SMD observations and incidents: {str(error)}"
+        )
+
+    anomaly_count = sum(
+        1 for item in predictions if item["is_anomaly"]
+    )
+
+    return {
+        "dataset_id": dataset_id,
+        "machine_id": data.machine_id,
+        "observations_analysed": len(predictions),
+        "observations_saved": len(observation_records),
+        "anomalies_detected": anomaly_count,
+        "normal_observations": len(predictions) - anomaly_count,
+        "incidents_saved": len(saved_incidents),
+        "saved_incidents": saved_incidents,
+        "predictions": predictions
+    }
+
+
+# --------------------------------------------------
+# 22. REGISTER SYSTEM METRICS ML ROUTER
+# --------------------------------------------------
+
+app.include_router(system_metrics_router)
+
+print("System Metrics ML router registered successfully!")
+

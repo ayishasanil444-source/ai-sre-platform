@@ -10,13 +10,14 @@ from sqlalchemy import (
     Text,
     ForeignKey,
     UniqueConstraint,
+    JSON,
 )
 
 from backend.database import Base
 
 
 # --------------------------------------------------
-# 1. Incident model
+# 1. INCIDENT MODEL
 # --------------------------------------------------
 
 class Incident(Base):
@@ -42,6 +43,12 @@ class Incident(Base):
         nullable=False
     )
 
+    machine_id = Column(
+        String(50),
+        nullable=True,
+        index=True
+    )
+
     resolution_notes = Column(Text, nullable=True)
 
     resolved_at = Column(
@@ -57,7 +64,7 @@ class Incident(Base):
 
 
 # --------------------------------------------------
-# 2. Incident feature model
+# 2. INCIDENT FEATURE MODEL
 # --------------------------------------------------
 
 class IncidentFeature(Base):
@@ -87,7 +94,7 @@ class IncidentFeature(Base):
 
 
 # --------------------------------------------------
-# 3. Historical investigation feature model
+# 3. HISTORICAL INVESTIGATION FEATURE MODEL
 # --------------------------------------------------
 
 class HistoricalInvestigationFeature(Base):
@@ -128,7 +135,7 @@ class HistoricalInvestigationFeature(Base):
 
 
 # --------------------------------------------------
-# 4. Incident status history model
+# 4. INCIDENT STATUS HISTORY MODEL
 # --------------------------------------------------
 
 class IncidentStatusHistory(Base):
@@ -144,20 +151,11 @@ class IncidentStatusHistory(Base):
         index=True
     )
 
-    previous_status = Column(
-        String(20),
-        nullable=True
-    )
+    previous_status = Column(String(20), nullable=True)
 
-    new_status = Column(
-        String(20),
-        nullable=False
-    )
+    new_status = Column(String(20), nullable=False)
 
-    change_notes = Column(
-        Text,
-        nullable=True
-    )
+    change_notes = Column(Text, nullable=True)
 
     changed_at = Column(
         DateTime(timezone=True),
@@ -167,45 +165,85 @@ class IncidentStatusHistory(Base):
 
 
 # --------------------------------------------------
-# 5. System monitoring metrics model
+# 5. SYSTEM MONITORING METRICS MODEL
 # --------------------------------------------------
 
 class SystemMetric(Base):
 
     __tablename__ = "system_metrics"
 
-    id = Column(
-        Integer,
-        primary_key=True,
+    id = Column(Integer, primary_key=True, index=True)
+
+    timestamp = Column(DateTime(timezone=True), nullable=False)
+
+    cpu_usage = Column(Float, nullable=False)
+
+    memory_usage = Column(Float, nullable=False)
+
+    disk_usage = Column(Float, nullable=False)
+
+    bytes_sent = Column(Integer, nullable=False)
+
+    bytes_received = Column(Integer, nullable=False)
+
+
+# --------------------------------------------------
+# 6. SMD OBSERVATION HISTORY MODEL
+# --------------------------------------------------
+
+class SMDObservation(Base):
+
+    __tablename__ = "smd_observations"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    dataset_id = Column(
+        String(50),
+        nullable=False,
         index=True
     )
 
-    timestamp = Column(
+    machine_id = Column(
+        String(50),
+        nullable=False,
+        index=True
+    )
+
+    observation_index = Column(
+        Integer,
+        nullable=False
+    )
+
+    features = Column(JSON, nullable=False)
+
+    anomaly_score = Column(Float, nullable=False)
+
+    pot_threshold = Column(Float, nullable=False)
+
+    is_anomaly = Column(
+        Integer,
+        nullable=False,
+        default=0
+    )
+
+    incident_db_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+
+    created_at = Column(
         DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
 
-    cpu_usage = Column(
-        Float,
-        nullable=False
-    )
-
-    memory_usage = Column(
-        Float,
-        nullable=False
-    )
-
-    disk_usage = Column(
-        Float,
-        nullable=False
-    )
-
-    bytes_sent = Column(
-        Integer,
-        nullable=False
-    )
-
-    bytes_received = Column(
-        Integer,
-        nullable=False
+    __table_args__ = (
+        UniqueConstraint(
+            "dataset_id",
+            "machine_id",
+            "observation_index",
+            name="uq_smd_dataset_machine_observation"
+        ),
     )
