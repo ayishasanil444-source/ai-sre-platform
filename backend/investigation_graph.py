@@ -1,15 +1,24 @@
+
 """
 LangGraph-based multi-step incident investigation workflow.
 
 Reuses the existing statistical investigation, RAG and LLM RCA modules.
+Adds optional, privacy-conscious Langfuse tracing.
 Does not execute remediation actions.
 """
 
+import logging
 from typing import Any, Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from backend.llm_rca import generate_llm_rca
+
+
+logger = logging.getLogger(__name__)
+
+_LANGFUSE_CLIENT = None
+_LANGFUSE_INITIALIZED = False
 
 
 class InvestigationState(TypedDict, total=False):
@@ -25,6 +34,204 @@ class InvestigationState(TypedDict, total=False):
     completed_steps: list[str]
     status: str
     error: str
+
+
+def _get_langfuse_client():
+    """
+    Initialize Langfuse lazily.
+
+    Langfuse is optional. Missing credentials or SDK errors
+    must never prevent an investigation from running.
+
+    Initialization failures are not permanently cached, allowing
+    a later attempt to recover from temporary configuration issues.
+    """
+
+    global _LANGFUSE_CLIENT, _LANGFUSE_INITIALIZED
+
+    if _LANGFUSE_INITIALIZED:
+        return _LANGFUSE_CLIENT
+
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+
+        import os
+
+        public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
+        secret_key = os.getenv("LANGFUSE_SECRET_KEY")
+
+        if not public_key or not secret_key:
+            logger.info(
+                "Langfuse tracing disabled: credentials not configured."
+            )
+            _LANGFUSE_INITIALIZED = True
+            return None
+
+        from langfuse import get_client
+
+        client = get_client()
+
+        _LANGFUSE_CLIENT = client
+        _LANGFUSE_INITIALIZED = True
+
+        return _LANGFUSE_CLIENT
+
+    except Exception as error:
+        logger.warning(
+            "Langfuse initialization failed. "
+            "Continuing without tracing: %s",
+            type(error).__name__,
+        )
+
+        _LANGFUSE_CLIENT = None
+        _LANGFUSE_INITIALIZED = False
+
+        return None
+
+
+def _safe_observation_update(
+    observation: Any,
+    node_name: str,
+    *,
+    output: dict[str, Any],
+    level: str = "DEFAULT",
+    status_message: str | None = None,
+) -> None:
+    """
+    Update Langfuse without allowing tracing failures
+    to interrupt the investigation workflow.
+    """
+
+    try:
+        observation.update(
+            output=output,
+            level=level,
+            status_message=status_message,
+        )
+
+    except Exception as error:
+        logger.warning(
+            "Langfuse observation update failed for %s: %s",
+            node_name,
+            type(error).__name__,
+        )
+
+
+def _safe_context_exit(
+    observation_context: Any,
+    observation_name: str,
+) -> None:
+    """Finalize a Langfuse context without affecting the workflow."""
+
+    if observation_context is None:
+        return
+
+    try:
+        observation_context.__exit__(None, None, None)
+
+    except Exception as error:
+        logger.warning(
+            "Langfuse observation finalization failed for %s: %s",
+            observation_name,
+            type(error).__name__,
+        )
+
+
+def _run_traced_node(
+    node_name: str,
+    node_function: Callable[[InvestigationState], dict[str, Any]],
+    state: InvestigationState,
+) -> dict[str, Any]:
+    """
+    Execute one graph node with an optional Langfuse span.
+
+    Only safe workflow metadata is recorded.
+    Raw incident evidence and RCA content are excluded.
+
+    Tracing is fail-open: a Langfuse failure must not
+    prevent the investigation node from executing.
+    """
+
+    client = _get_langfuse_client()
+
+    if client is None:
+        return node_function(state)
+
+    observation_context = None
+    observation = None
+
+    try:
+        observation_context = client.start_as_current_observation(
+            as_type="span",
+            name=node_name,
+            input={
+                "workflow": "langgraph_incident_investigation",
+            },
+        )
+
+        observation = observation_context.__enter__()
+
+    except Exception as error:
+        logger.warning(
+            "Langfuse span unavailable for %s: %s",
+            node_name,
+            type(error).__name__,
+        )
+
+        return node_function(state)
+
+    try:
+        result = node_function(state)
+
+        node_failed = result.get("status") == "error"
+
+        output = {
+            "status": result.get(
+                "status",
+                state.get("status"),
+            ),
+            "completed_steps": result.get(
+                "completed_steps",
+                state.get("completed_steps", []),
+            ),
+            "error_type": "NodeError" if node_failed else None,
+        }
+
+        _safe_observation_update(
+            observation,
+            node_name,
+            output=output,
+            level="ERROR" if node_failed else "DEFAULT",
+            status_message=(
+                "Investigation node failed."
+                if node_failed
+                else None
+            ),
+        )
+
+        return result
+
+    except Exception as error:
+        _safe_observation_update(
+            observation,
+            node_name,
+            output={
+                "status": "error",
+                "error_type": type(error).__name__,
+            },
+            level="ERROR",
+            status_message="Investigation node raised an exception.",
+        )
+
+        raise
+
+    finally:
+        _safe_context_exit(
+            observation_context,
+            node_name,
+        )
 
 
 def _add_completed_step(
@@ -48,11 +255,16 @@ def load_incident(state: InvestigationState) -> dict[str, Any]:
         )
 
         if not isinstance(investigation, dict):
-            raise ValueError("Investigation loader did not return a dictionary.")
+            raise ValueError(
+                "Investigation loader did not return a dictionary."
+            )
 
         if investigation.get("status") == "error":
             raise ValueError(
-                investigation.get("message", "Incident investigation failed.")
+                investigation.get(
+                    "message",
+                    "Incident investigation failed.",
+                )
             )
 
         if not investigation.get("incident_id"):
@@ -129,7 +341,10 @@ def generate_rca(state: InvestigationState) -> dict[str, Any]:
 
         if rca_result.get("status") != "success":
             raise ValueError(
-                rca_result.get("message", "LLM RCA generation failed.")
+                rca_result.get(
+                    "message",
+                    "LLM RCA generation failed.",
+                )
             )
 
         return {
@@ -168,7 +383,9 @@ def validate_report(state: InvestigationState) -> dict[str, Any]:
 
         for field, expected_type in required_fields.items():
             if field not in analysis:
-                raise ValueError(f"Missing required report field: {field}")
+                raise ValueError(
+                    f"Missing required report field: {field}"
+                )
 
             if not isinstance(analysis[field], expected_type):
                 raise ValueError(
@@ -204,10 +421,41 @@ def build_investigation_graph():
 
     graph = StateGraph(InvestigationState)
 
-    graph.add_node("load_incident", load_incident)
-    graph.add_node("prepare_evidence", prepare_evidence)
-    graph.add_node("generate_rca", generate_rca)
-    graph.add_node("validate_report", validate_report)
+    graph.add_node(
+        "load_incident",
+        lambda state: _run_traced_node(
+            "load-incident",
+            load_incident,
+            state,
+        ),
+    )
+
+    graph.add_node(
+        "prepare_evidence",
+        lambda state: _run_traced_node(
+            "prepare-evidence",
+            prepare_evidence,
+            state,
+        ),
+    )
+
+    graph.add_node(
+        "generate_rca",
+        lambda state: _run_traced_node(
+            "generate-rca",
+            generate_rca,
+            state,
+        ),
+    )
+
+    graph.add_node(
+        "validate_report",
+        lambda state: _run_traced_node(
+            "validate-report",
+            validate_report,
+            state,
+        ),
+    )
 
     graph.add_edge(START, "load_incident")
 
@@ -259,7 +507,98 @@ def run_investigation_graph(
     }
 
     workflow = build_investigation_graph()
-    result = workflow.invoke(initial_state)
+    client = _get_langfuse_client()
+
+    if client is None:
+        result = workflow.invoke(initial_state)
+
+    else:
+        observation_context = None
+        root_observation = None
+
+        try:
+            observation_context = client.start_as_current_observation(
+                as_type="agent",
+                name="ai-sre-incident-investigation",
+                input={
+                    "workflow": "langgraph_incident_investigation",
+                },
+                metadata={
+                    "component": "backend",
+                    "workflow_version": "1.0",
+                },
+            )
+
+            root_observation = observation_context.__enter__()
+
+        except Exception as error:
+            logger.warning(
+                "Langfuse root trace unavailable. "
+                "Continuing without tracing: %s",
+                type(error).__name__,
+            )
+
+        if root_observation is None:
+            result = workflow.invoke(initial_state)
+
+        else:
+            try:
+                result = workflow.invoke(initial_state)
+
+                root_failed = result.get("status") == "error"
+
+                _safe_observation_update(
+                    root_observation,
+                    "ai-sre-incident-investigation",
+                    output={
+                        "status": result.get("status"),
+                        "completed_steps": result.get(
+                            "completed_steps",
+                            [],
+                        ),
+                        "error_type": (
+                            "InvestigationError"
+                            if root_failed
+                            else None
+                        ),
+                    },
+                    level="ERROR" if root_failed else "DEFAULT",
+                    status_message=(
+                        "Incident investigation workflow failed."
+                        if root_failed
+                        else None
+                    ),
+                )
+
+            except Exception as error:
+                _safe_observation_update(
+                    root_observation,
+                    "ai-sre-incident-investigation",
+                    output={
+                        "status": "error",
+                        "error_type": type(error).__name__,
+                    },
+                    level="ERROR",
+                    status_message=(
+                        "Incident investigation raised an exception."
+                    ),
+                )
+
+                raise
+
+            finally:
+                _safe_context_exit(
+                    observation_context,
+                    "ai-sre-incident-investigation",
+                )
+
+                try:
+                    client.flush()
+                except Exception as error:
+                    logger.warning(
+                        "Langfuse flush failed: %s",
+                        type(error).__name__,
+                    )
 
     if result.get("status") != "success":
         return {
@@ -267,7 +606,10 @@ def run_investigation_graph(
             "workflow": "langgraph_incident_investigation",
             "incident_db_id": incident_db_id,
             "completed_steps": result.get("completed_steps", []),
-            "error": result.get("error", "Investigation workflow failed."),
+            "error": result.get(
+                "error",
+                "Investigation workflow failed.",
+            ),
         }
 
     investigation = result["investigation"]
