@@ -34,3 +34,4 @@ typing_extensions==4.16.0
 tzdata==2026.6
 uvicorn==0.58.0
 deepeval==4.3.7
+ollama==0.6.5

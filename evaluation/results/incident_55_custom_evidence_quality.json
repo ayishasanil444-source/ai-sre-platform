@@ -1,0 +1,87 @@
+{
+  "evaluation": "Custom DeepEval RCA Evidence Quality",
+  "timestamp": "2026-12-30T07:21:41.938284+00:00",
+  "incident_id": "SMD-machine-1-1-ADE72EEA",
+  "metric": "RCA Evidence Quality",
+  "evaluation_method": "Deterministic Python Rules",
+  "threshold": 0.7,
+  "score": 0.9,
+  "passed": true,
+  "reason": "Completeness: 1.00; evidence traceability: 0.75; uncertainty handling: 1.00. Checked 2 hypotheses and 4 evidence statements.",
+  "hypothesis_details": [
+    {
+      "hypothesis_number": 1,
+      "confidence": "low",
+      "supporting_evidence_count": 2,
+      "traceable_evidence_count": 2,
+      "evidence_details": [
+        {
+          "statement": "Ten listed feature indices have reported absolute z-scores from 22.82 to 426.33 against the machine-specific baseline.",
+          "traceable": true,
+          "word_overlap": 0.4545,
+          "matched_words": [
+            "absolute",
+            "feature",
+            "indice",
+            "machine",
+            "score"
+          ],
+          "matched_numbers": []
+        },
+        {
+          "statement": "Several listed features have values substantially above their respective training means.",
+          "traceable": true,
+          "word_overlap": 0.4444,
+          "matched_words": [
+            "feature",
+            "mean",
+            "train",
+            "value"
+          ],
+          "matched_numbers": []
+        }
+      ],
+      "missing_evidence_acknowledged": true,
+      "validation_steps_count": 3
+    },
+    {
+      "hypothesis_number": 2,
+      "confidence": "low",
+      "supporting_evidence_count": 2,
+      "traceable_evidence_count": 1,
+      "evidence_details": [
+        {
+          "statement": "The reported deviations are relative to a machine-specific training baseline, so interpretation depends on the input and baseline being comparable.",
+          "traceable": true,
+          "word_overlap": 0.2727,
+          "matched_words": [
+            "deviation",
+            "machine",
+            "train"
+          ],
+          "matched_numbers": []
+        },
+        {
+          "statement": "The largest z-score is exceptionally high; checking source values and preprocessing is a safe way to rule out data-quality or comparison issues.",
+          "traceable": false,
+          "word_overlap": 0.125,
+          "matched_words": [
+            "score",
+            "value"
+          ],
+          "matched_numbers": []
+        }
+      ],
+      "missing_evidence_acknowledged": true,
+      "validation_steps_count": 3
+    }
+  ],
+  "limitations": [
+    "This is a deterministic custom metric, not an LLM judge.",
+    "Lexical overlap does not establish semantic correctness.",
+    "A matching statement may still be factually incorrect.",
+    "Numerical overlap alone does not prove that a statement is supported.",
+    "Only one incident has been evaluated.",
+    "Human review and additional test cases are necessary."
+  ]
+}

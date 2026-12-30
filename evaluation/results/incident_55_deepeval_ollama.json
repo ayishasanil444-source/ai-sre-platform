@@ -1,0 +1,36 @@
+{
+  "evaluation": "Phase 6B - DeepEval with Ollama",
+  "timestamp": "2026-12-30T07:13:05.533005+00:00",
+  "incident_id": "SMD-machine-1-1-ADE72EEA",
+  "production_model": "gpt-6-luna",
+  "judge_model": "qwen2.5:3b",
+  "judge_provider": "Ollama local",
+  "metrics_completed": 1,
+  "metrics_total": 3,
+  "metrics": [
+    {
+      "metric": "FaithfulnessMetric",
+      "status": "completed",
+      "score": 1.0,
+      "threshold": 0.5,
+      "passed": true,
+      "reason": "The score is 1.00 because there are no contradictions with the retrieval context, indicating that the `actual output` accurately reflects the information provided in the `retrieval context`."
+    },
+    {
+      "metric": "AnswerRelevancyMetric",
+      "status": "error",
+      "error": "call timed out after 300s (per attempt). Increase DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE (None disables) or reduce work per attempt."
+    },
+    {
+      "metric": "GEval",
+      "status": "error",
+      "error": "call timed out after 300s (per attempt). Increase DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE (None disables) or reduce work per attempt."
+    }
+  ],
+  "limitations": [
+    "Scores are estimates produced by a local LLM judge.",
+    "A 3B judge may have limited evaluation reliability.",
+    "Only one incident is evaluated.",
+    "Deterministic checks and human review remain important."
+  ]
+}
