@@ -1,0 +1,89 @@
+{
+  "status": "success",
+  "incident_id": "SMD-machine-1-1-ADE72EEA",
+  "model": "gpt-6-luna",
+  "analysis": {
+    "executive_summary": "The detector reported a medium-severity anomaly for machine-1-1, with an anomaly score of 0.289679. Ten listed feature indices show substantial deviations from the machine-specific training baseline; the largest reported absolute z-score is 426.33 for feature index 27 (original SMD column 33). These are statistical deviations, not evidence of a specific cause or confirmed service impact.",
+    "incident_assessment": "Observed evidence indicates unusual values across multiple anonymous SMD feature indices compared with the stated machine-specific baseline. The payload does not provide a timestamp, time-series history, feature-to-telemetry mapping, service health, or operational events, so the duration, impact, and cause cannot be determined. Retrieved CPU-, memory-, and database-related incidents and runbooks are semantic matches only and do not establish that any of those conditions apply here.",
+    "root_cause_hypotheses": [
+      {
+        "hypothesis": "A real change in the monitored machine's state or workload caused several feature values to depart from their training baseline.",
+        "confidence": "low",
+        "supporting_evidence": [
+          "Ten listed feature indices have reported absolute z-scores from 22.82 to 426.33 against the machine-specific baseline.",
+          "Several listed features have values substantially above their respective training means."
+        ],
+        "contradicting_or_missing_evidence": [
+          "The feature indices are anonymous; no mapping to specific measurements is supplied.",
+          "There is no time-series context, workload or service-health evidence, or change/event history.",
+          "Anomaly scores and statistical deviations do not prove a root cause."
+        ],
+        "validation_steps": [
+          "Review the affected feature values over time, including surrounding samples, to establish onset, duration, and whether the changes persist.",
+          "Obtain the authoritative mapping from model feature indices and original SMD columns to source measurements before interpreting their operational meaning.",
+          "Compare with service-health indicators and relevant deployment, configuration, workload, or infrastructure event records for the same time window."
+        ]
+      },
+      {
+        "hypothesis": "A telemetry, preprocessing, or baseline mismatch contributed to the reported deviations.",
+        "confidence": "low",
+        "supporting_evidence": [
+          "The reported deviations are relative to a machine-specific training baseline, so interpretation depends on the input and baseline being comparable.",
+          "The largest z-score is exceptionally high; checking source values and preprocessing is a safe way to rule out data-quality or comparison issues."
+        ],
+        "contradicting_or_missing_evidence": [
+          "The payload states that the machine-specific baseline is the correct baseline for this incident.",
+          "No evidence of missing, malformed, shifted, or differently processed input is provided."
+        ],
+        "validation_steps": [
+          "Verify the incident sample's timestamp, source, feature ordering, units or encoding where defined, and preprocessing against the baseline pipeline.",
+          "Check for gaps, duplicates, invalid values, or changes in collection and model-input generation around the incident window.",
+          "Compare the same source measurements with the baseline data using the documented feature-generation process."
+        ]
+      }
+    ],
+    "recommended_actions": [
+      {
+        "priority": "P2",
+        "action": "Confirm whether users or dependent services experienced impact, and check current service health for machine-1-1.",
+        "reason": "The payload identifies a medium-severity anomaly but supplies no impact or availability evidence.",
+        "risk": "low"
+      },
+      {
+        "priority": "P2",
+        "action": "Review time-series values for the listed feature indices and neighboring samples, preserving the original data and timestamps.",
+        "reason": "This can establish whether the deviations are persistent, isolated, or part of a broader change without assuming feature meaning.",
+        "risk": "low"
+      },
+      {
+        "priority": "P2",
+        "action": "Validate the feature-to-source mapping and check the input collection and preprocessing path against the machine-specific training baseline.",
+        "reason": "The dimensions are anonymous, and comparable inputs are necessary to interpret the deviations reliably.",
+        "risk": "low"
+      },
+      {
+        "priority": "P2",
+        "action": "Correlate the confirmed anomaly window with relevant operational events and service or application evidence, if available.",
+        "reason": "Correlation may help distinguish a system-state change from a data or baseline issue; the supplied historical incidents are not proof of cause.",
+        "risk": "low"
+      }
+    ],
+    "additional_data_needed": [
+      "Incident timestamp, detection window, and timezone.",
+      "Time-series samples for all analyzed features before, during, and after the detection, including the full 30-feature input if available.",
+      "Authoritative mapping from feature indices and original SMD columns to source measurements.",
+      "Service impact, availability, and relevant user-facing symptoms during the detection window.",
+      "Input validation, collection, and preprocessing details, plus the baseline's time range and version.",
+      "Relevant deployments, configuration changes, workload changes, and operational events in the same time window."
+    ],
+    "limitations": [
+      "Only the supplied incident payload was considered; no independent telemetry, logs, or operational records were provided.",
+      "The payload lists ten unusual features while stating that 30 features were analyzed; the other feature values are not included.",
+      "Anonymous SMD dimensions cannot be interpreted as specific resource or application metrics without an explicit mapping.",
+      "The anomaly score and z-scores quantify unusual behavior relative to a baseline; they do not establish cause, service impact, or remediation.",
+      "Retrieved historical incidents and runbooks are supporting context only and do not confirm that their causes or procedures apply to this incident."
+    ]
+  },
+  "safety_note": "This is an AI-generated assessment based on supplied evidence. Hypotheses are not confirmed root causes. No remediation action has been executed."
+}
+

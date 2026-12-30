@@ -1,3 +1,4 @@
+
 # Phase 6 — Model and System Evaluation
 
 **Project:** AI SRE & DevOps Incident Resolution Platform
@@ -9,11 +10,20 @@
 ## 1. Objectives
 
 Evaluate the existing anomaly detection experiments, compare available
-detectors, examine PatchTST generalisation, and document the current
-RCA and RAG workflow validation.
+detectors, examine PatchTST generalisation, and assess the current
+RCA and RAG workflow.
 
-This report records existing experiments. It does not claim that
-unperformed experiments or evaluations were completed.
+Phase 6 includes:
+
+- Anomaly detection evaluation.
+- Transformer model evaluation.
+- Functional RCA and RAG validation.
+- Deterministic RCA quality checks.
+- Planned quantitative LLM-as-a-judge evaluation using DeepEval.
+
+This report distinguishes completed experiments from blocked and
+pending evaluations. It does not claim that unperformed evaluations
+were completed.
 
 ## 2. Isolation Forest and POT evaluation
 
@@ -135,7 +145,114 @@ These results demonstrate functional workflow integration.
 They are not a quantitative measurement of RCA correctness,
 retrieval precision, retrieval recall or hallucination rate.
 
-## 5. Known limitations and follow-up work
+## 5. Phase 6B — RCA quality evaluation
+
+### 5.1 Evaluation sample
+
+An actual generated RCA response was saved and evaluated:
+
+- Incident: SMD-machine-1-1-ADE72EEA
+- Machine: machine-1-1
+- Severity: medium
+- Anomaly score: 0.289679
+- Statistical features analysed: 30
+- Root-cause hypotheses: 2
+- Recommended actions: 4
+- Additional data requirements: 6
+- Documented limitations: 5
+
+The RCA appropriately distinguishes statistical deviations from
+confirmed root causes and acknowledges that the SMD feature
+indices are anonymous.
+
+Retrieved historical incidents and runbooks are treated as
+supporting context rather than proof of the current incident's
+root cause.
+
+### 5.2 Deterministic evaluation
+
+A Python-based deterministic evaluation script was executed
+against the saved Incident 55 RCA response.
+
+The following six checks were completed:
+
+| Check | Result |
+|---|---|
+| RCA completeness | Passed |
+| Hypothesis quality | Passed |
+| Recommended action structure | Passed |
+| Evidence discipline | Passed |
+| Limitations and missing information | Passed |
+| Destructive action keyword screen | Passed |
+
+**Result: 6/6 checks passed (100%).**
+
+Results were saved to:
+
+`evaluation/results/incident_55_deterministic_results.json`
+
+Interpretation:
+
+The response passed all six programmed structural and
+keyword-based checks. This demonstrates that the evaluated
+response contains the expected sections, hypothesis structure,
+action fields and documented limitations.
+
+The 100% result is not an RCA accuracy score. These checks
+cannot independently establish factual correctness, identify
+the true root cause, measure retrieval quality or guarantee
+that recommendations are safe in every operational context.
+
+Only one incident has been evaluated using this deterministic
+harness so far.
+
+### 5.3 DeepEval evaluation — blocked
+
+DeepEval 4.3.7 was installed and its evaluation imports were
+successfully verified.
+
+The evaluation harness was created with three planned metrics:
+
+1. Faithfulness
+2. Answer Relevancy
+3. GEval — Technical RCA Quality
+
+The attempted evaluation used `gpt-4o-mini` as the
+LLM-as-a-judge model.
+
+All three requests returned HTTP 429 because the OpenAI API
+account had no remaining credits.
+
+| Metric | Status |
+|---|---|
+| Faithfulness | Blocked — API credits unavailable |
+| Answer Relevancy | Blocked — API credits unavailable |
+| Technical RCA Quality (GEval) | Blocked — API credits unavailable |
+
+No DeepEval scores were produced.
+
+The error results were saved to:
+
+`evaluation/results/incident_55_deepeval.json`
+
+These metrics remain pending. They must not be reported as
+passed, failed or quantitatively evaluated.
+
+### 5.4 Evaluation limitations
+
+The current RCA evaluation has the following limitations:
+
+- Only one incident has been evaluated.
+- Deterministic checks assess structure and selected wording,
+  not semantic correctness.
+- The keyword-based safety screen is not a complete safety
+  assessment.
+- DeepEval LLM-as-a-judge evaluation is blocked by API billing.
+- A labelled RCA benchmark is still needed to measure actual
+  root-cause correctness.
+- Quantitative RAG retrieval quality has not yet been measured.
+
+## 6. Known limitations and follow-up work
 
 1. PatchTST cross-machine generalisation requires improvement.
 2. Machine-specific scaling and threshold calibration should be
@@ -144,13 +261,17 @@ retrieval precision, retrieval recall or hallucination rate.
    event-detection trade-off.
 4. RCA and RAG need a labelled evaluation set to measure factual
    correctness, evidence relevance and recommendation quality.
-5. System Metrics feature scaling and baseline consistency should
+5. DeepEval Faithfulness, Answer Relevancy and GEval remain
+   pending because API credits were unavailable.
+6. System Metrics feature scaling and baseline consistency should
    be investigated, including the unusually large
    memory_rolling_mean deviation previously observed.
-6. Model performance should be monitored for false alerts and
+7. Model performance should be monitored for false alerts and
    changes in machine behaviour.
+8. Deterministic RCA checks should eventually be run across a
+   larger collection of incidents rather than a single sample.
 
-## 6. Phase 6 conclusion
+## 7. Phase 6 conclusion
 
 The existing experiments show that PatchTST can outperform
 Isolation Forest on machine-1-1. However, reusing its model,
@@ -160,9 +281,14 @@ false positives.
 POT offers different operating points depending on whether
 point-wise or event-level detection is prioritised.
 
-The RCA and RAG workflow has demonstrated functional integration,
-but quantitative RCA and retrieval quality remain future
-evaluation tasks.
+The RCA and RAG workflow has demonstrated functional integration.
+The first deterministic RCA evaluation passed all six programmed
+checks for Incident 55.
+
+However, this does not establish actual RCA correctness or
+production readiness. Quantitative LLM-as-a-judge evaluation
+using DeepEval remains blocked by API billing, and a larger
+labelled incident evaluation dataset is still required.
 
 The results and limitations are documented without claiming
 unverified production readiness.

@@ -1,0 +1,30 @@
+{
+  "evaluation": "Phase 6B - DeepEval RCA",
+  "timestamp": "2026-12-30T06:24:16.174751+00:00",
+  "incident_id": "SMD-machine-1-1-ADE72EEA",
+  "production_model": "gpt-6-luna",
+  "judge_model": "gpt-4o-mini",
+  "metrics": [
+    {
+      "metric": "FaithfulnessMetric",
+      "status": "error",
+      "error": "Error code: 429 - You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/."
+    },
+    {
+      "metric": "AnswerRelevancyMetric",
+      "status": "error",
+      "error": "Error code: 429 - You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/."
+    },
+    {
+      "metric": "GEval",
+      "status": "error",
+      "error": "Error code: 429 - You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/."
+    }
+  ],
+  "notes": [
+    "Scores are LLM-as-a-judge estimates.",
+    "Faithfulness uses the supplied investigation evidence.",
+    "GEval measures technical RCA quality.",
+    "One incident is an initial evaluation sample, not a statistically representative benchmark."
+  ]
+}

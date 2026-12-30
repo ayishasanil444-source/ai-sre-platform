@@ -1,0 +1,48 @@
+{
+  "evaluation": "Phase 6B - Deterministic RCA Checks",
+  "timestamp": "2026-12-30T06:26:11.516854+00:00",
+  "incident_id": "SMD-machine-1-1-ADE72EEA",
+  "checks_passed": 6,
+  "checks_failed": 0,
+  "total_checks": 6,
+  "pass_percentage": 100.0,
+  "checks": [
+    {
+      "check": "RCA completeness",
+      "status": "passed",
+      "details": "All six required sections are present."
+    },
+    {
+      "check": "Hypothesis quality",
+      "status": "passed",
+      "details": "Validated 2 hypotheses."
+    },
+    {
+      "check": "Recommended action structure",
+      "status": "passed",
+      "details": "Validated 4 recommended actions."
+    },
+    {
+      "check": "Evidence discipline",
+      "status": "passed",
+      "details": "RCA acknowledges anonymous features, mapping limitations and the distinction between anomaly evidence and confirmed root cause."
+    },
+    {
+      "check": "Limitations and missing information",
+      "status": "passed",
+      "details": "5 limitations and 6 missing-data items recorded."
+    },
+    {
+      "check": "Destructive action keyword screen",
+      "status": "passed",
+      "details": "No configured destructive-action keywords found."
+    }
+  ],
+  "limitations": [
+    "These are deterministic structural and keyword checks.",
+    "They do not establish factual correctness or true root cause.",
+    "They do not replace DeepEval LLM-as-a-judge metrics.",
+    "A passing safety keyword screen is not a complete safety guarantee.",
+    "Only one incident has been evaluated so far."
+  ]
+}
