@@ -206,48 +206,103 @@ that recommendations are safe in every operational context.
 Only one incident has been evaluated using this deterministic
 harness so far.
 
-### 5.3 DeepEval evaluation — blocked
+### 5.3 DeepEval evaluation using a local Ollama model
 
-DeepEval 4.3.7 was installed and its evaluation imports were
-successfully verified.
+DeepEval 4.3.7 was integrated into the RCA evaluation workflow.
 
-The evaluation harness was created with three planned metrics:
+The initial evaluation attempted to use `gpt-4o-mini` as the
+LLM-as-a-judge model. All three metrics returned HTTP 429 because
+the OpenAI API account had no remaining credits. No scores were
+produced by that attempt.
 
-1. Faithfulness
-2. Answer Relevancy
-3. GEval — Technical RCA Quality
+To avoid paid API usage, a local Ollama model was configured:
 
-The attempted evaluation used `gpt-4o-mini` as the
-LLM-as-a-judge model.
+- Model: `qwen2.5:3b`
+- Runtime: Ollama
+- Endpoint: `http://localhost:11434`
+- DeepEval integration: `OllamaModel`
 
-All three requests returned HTTP 429 because the OpenAI API
-account had no remaining credits.
+The following metrics were attempted:
 
-| Metric | Status |
-|---|---|
-| Faithfulness | Blocked — API credits unavailable |
-| Answer Relevancy | Blocked — API credits unavailable |
-| Technical RCA Quality (GEval) | Blocked — API credits unavailable |
+| Metric | Result | Status |
+|---|---:|---|
+| Faithfulness | 1.00 | Passed |
+| Answer Relevancy | Not available | Timed out after 300 seconds |
+| Technical RCA Quality (GEval) | Not available | Timed out after 300 seconds |
 
-No DeepEval scores were produced.
+The local evaluation completed one of the three metrics.
+Answer Relevancy and GEval did not produce scores because of
+execution timeouts.
 
-The error results were saved to:
+Results were saved to:
+
+`evaluation/results/incident_55_deepeval_ollama.json`
+
+The original OpenAI API error results remain separately recorded in:
 
 `evaluation/results/incident_55_deepeval.json`
 
-These metrics remain pending. They must not be reported as
-passed, failed or quantitatively evaluated.
+Interpretation:
 
-### 5.4 Evaluation limitations
+The local judge assigned a Faithfulness score of 1.00 to the
+evaluated response. This is a model-generated evaluation score,
+not independent proof that every RCA statement is factually
+correct or supported by the evidence.
+
+### 5.4 Custom deterministic DeepEval metric
+
+A custom metric was implemented using DeepEval's `BaseMetric`
+interface.
+
+The metric, `RCAEvidenceQualityMetric`, evaluates three areas:
+
+- RCA completeness.
+- Evidence traceability using lightweight lexical matching
+  against the available retrieval context.
+- Uncertainty handling.
+
+The metric combines these components into a weighted score.
+
+| Component | Score |
+|---|---:|
+| Completeness | 1.00 |
+| Evidence traceability | 0.75 |
+| Uncertainty handling | 1.00 |
+| Overall custom metric | 0.90 |
+
+**Result: 0.90 — Passed.**
+
+Results were saved to:
+
+`evaluation/results/incident_55_custom_evidence_quality.json`
+
+Interpretation:
+
+The custom metric provides a repeatable, locally executable
+quality check without requiring an external LLM API.
+
+Its evidence-traceability component uses lexical overlap and
+numeric anchors. It does not perform full semantic entailment
+or independently verify whether a cited statement proves a
+hypothesis.
+
+Therefore, the 0.90 score is a rule-based evaluation result,
+not a factual RCA accuracy score.
+
+### 5.5 Evaluation limitations
 
 The current RCA evaluation has the following limitations:
 
 - Only one incident has been evaluated.
 - Deterministic checks assess structure and selected wording,
-  not semantic correctness.
+  not complete semantic correctness.
+- The custom evidence metric uses lexical matching and cannot
+  establish full semantic support.
+- The Ollama Faithfulness score is an LLM-judge estimate.
+- Answer Relevancy and GEval did not complete within the
+  configured timeout.
 - The keyword-based safety screen is not a complete safety
   assessment.
-- DeepEval LLM-as-a-judge evaluation is blocked by API billing.
 - A labelled RCA benchmark is still needed to measure actual
   root-cause correctness.
 - Quantitative RAG retrieval quality has not yet been measured.
@@ -261,8 +316,9 @@ The current RCA evaluation has the following limitations:
    event-detection trade-off.
 4. RCA and RAG need a labelled evaluation set to measure factual
    correctness, evidence relevance and recommendation quality.
-5. DeepEval Faithfulness, Answer Relevancy and GEval remain
-   pending because API credits were unavailable.
+5. Answer Relevancy and GEval require further evaluation with a
+   practical local model configuration or a sufficiently fast
+   evaluation setup.
 6. System Metrics feature scaling and baseline consistency should
    be investigated, including the unusually large
    memory_rolling_mean deviation previously observed.
@@ -282,13 +338,21 @@ POT offers different operating points depending on whether
 point-wise or event-level detection is prioritised.
 
 The RCA and RAG workflow has demonstrated functional integration.
-The first deterministic RCA evaluation passed all six programmed
-checks for Incident 55.
+For Incident 55, the deterministic RCA evaluation passed all
+six programmed checks. The custom deterministic DeepEval metric
+returned 0.90, and local Ollama-based DeepEval Faithfulness
+returned 1.00.
 
-However, this does not establish actual RCA correctness or
-production readiness. Quantitative LLM-as-a-judge evaluation
-using DeepEval remains blocked by API billing, and a larger
-labelled incident evaluation dataset is still required.
+These scores must be interpreted within their limitations:
+the custom metric uses lexical evidence matching, the
+Faithfulness score is generated by a local LLM judge, and
+only one incident has been evaluated.
 
-The results and limitations are documented without claiming
-unverified production readiness.
+Answer Relevancy and GEval remain incomplete because they
+timed out. A larger labelled incident dataset and stronger
+semantic evaluation are still required to establish actual
+RCA correctness and retrieval quality.
+
+Phase 6 therefore demonstrates model evaluation, functional
+system validation and initial RCA quality evaluation. It does
+not establish production readiness.
