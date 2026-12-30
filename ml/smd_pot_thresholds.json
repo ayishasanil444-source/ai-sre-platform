@@ -1,0 +1,266 @@
+{
+    "threshold_direction": "higher_score_more_anomalous",
+    "feature_columns": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        27,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35
+    ],
+    "training_ratio": 0.7,
+    "pot_q": 0.001,
+    "pot_level": 0.02,
+    "random_state": 42,
+    "machines": {
+        "machine-1-1": {
+            "machine_id": "machine-1-1",
+            "model_path": "ml/smd_pot_models/machine-1-1.pkl",
+            "anomaly_score_threshold": 0.25673589119546747,
+            "validation_alert_rate_percent": 0.0,
+            "training_observations": 19935,
+            "validation_observations": 8544
+        },
+        "machine-1-2": {
+            "machine_id": "machine-1-2",
+            "model_path": "ml/smd_pot_models/machine-1-2.pkl",
+            "anomaly_score_threshold": 0.2111754447070287,
+            "validation_alert_rate_percent": 0.12660008440005627,
+            "training_observations": 16585,
+            "validation_observations": 7109
+        },
+        "machine-1-3": {
+            "machine_id": "machine-1-3",
+            "model_path": "ml/smd_pot_models/machine-1-3.pkl",
+            "anomaly_score_threshold": 0.22848421175764394,
+            "validation_alert_rate_percent": 0.1546899170299536,
+            "training_observations": 16591,
+            "validation_observations": 7111
+        },
+        "machine-1-4": {
+            "machine_id": "machine-1-4",
+            "model_path": "ml/smd_pot_models/machine-1-4.pkl",
+            "anomaly_score_threshold": 0.2195498020685841,
+            "validation_alert_rate_percent": 0.1546681664791901,
+            "training_observations": 16594,
+            "validation_observations": 7112
+        },
+        "machine-1-5": {
+            "machine_id": "machine-1-5",
+            "model_path": "ml/smd_pot_models/machine-1-5.pkl",
+            "anomaly_score_threshold": 0.1818313741358636,
+            "validation_alert_rate_percent": 0.09842519685039369,
+            "training_observations": 16593,
+            "validation_observations": 7112
+        },
+        "machine-1-6": {
+            "machine_id": "machine-1-6",
+            "model_path": "ml/smd_pot_models/machine-1-6.pkl",
+            "anomaly_score_threshold": 0.1735852029241312,
+            "validation_alert_rate_percent": 0.09849444209933868,
+            "training_observations": 16581,
+            "validation_observations": 7107
+        },
+        "machine-1-7": {
+            "machine_id": "machine-1-7",
+            "model_path": "ml/smd_pot_models/machine-1-7.pkl",
+            "anomaly_score_threshold": 0.16084006849836618,
+            "validation_alert_rate_percent": 0.14064697609001406,
+            "training_observations": 16587,
+            "validation_observations": 7110
+        },
+        "machine-1-8": {
+            "machine_id": "machine-1-8",
+            "model_path": "ml/smd_pot_models/machine-1-8.pkl",
+            "anomaly_score_threshold": 0.1522180725007471,
+            "validation_alert_rate_percent": 0.08438818565400844,
+            "training_observations": 16588,
+            "validation_observations": 7110
+        },
+        "machine-2-1": {
+            "machine_id": "machine-2-1",
+            "model_path": "ml/smd_pot_models/machine-2-1.pkl",
+            "anomaly_score_threshold": 0.14915200399636008,
+            "validation_alert_rate_percent": 0.11254924029262803,
+            "training_observations": 16585,
+            "validation_observations": 7108
+        },
+        "machine-2-2": {
+            "machine_id": "machine-2-2",
+            "model_path": "ml/smd_pot_models/machine-2-2.pkl",
+            "anomaly_score_threshold": 0.1904438560210637,
+            "validation_alert_rate_percent": 0.09845288326300984,
+            "training_observations": 16589,
+            "validation_observations": 7110
+        },
+        "machine-2-3": {
+            "machine_id": "machine-2-3",
+            "model_path": "ml/smd_pot_models/machine-2-3.pkl",
+            "anomaly_score_threshold": 0.12458547324399086,
+            "validation_alert_rate_percent": 0.21105951878429718,
+            "training_observations": 16581,
+            "validation_observations": 7107
+        },
+        "machine-2-4": {
+            "machine_id": "machine-2-4",
+            "model_path": "ml/smd_pot_models/machine-2-4.pkl",
+            "anomaly_score_threshold": 0.16217426221354458,
+            "validation_alert_rate_percent": 0.07035317292809906,
+            "training_observations": 16582,
+            "validation_observations": 7107
+        },
+        "machine-2-5": {
+            "machine_id": "machine-2-5",
+            "model_path": "ml/smd_pot_models/machine-2-5.pkl",
+            "anomaly_score_threshold": 0.1733562353232631,
+            "validation_alert_rate_percent": 0.1266357112705783,
+            "training_observations": 16581,
+            "validation_observations": 7107
+        },
+        "machine-2-6": {
+            "machine_id": "machine-2-6",
+            "model_path": "ml/smd_pot_models/machine-2-6.pkl",
+            "anomaly_score_threshold": 0.15924317213944061,
+            "validation_alert_rate_percent": 0.15075959642815726,
+            "training_observations": 20120,
+            "validation_observations": 8623
+        },
+        "machine-2-7": {
+            "machine_id": "machine-2-7",
+            "model_path": "ml/smd_pot_models/machine-2-7.pkl",
+            "anomaly_score_threshold": 0.1422711001003634,
+            "validation_alert_rate_percent": 0.11253340835560557,
+            "training_observations": 16587,
+            "validation_observations": 7109
+        },
+        "machine-2-8": {
+            "machine_id": "machine-2-8",
+            "model_path": "ml/smd_pot_models/machine-2-8.pkl",
+            "anomaly_score_threshold": 0.2369433472852006,
+            "validation_alert_rate_percent": 0.08437631837997468,
+            "training_observations": 16591,
+            "validation_observations": 7111
+        },
+        "machine-2-9": {
+            "machine_id": "machine-2-9",
+            "model_path": "ml/smd_pot_models/machine-2-9.pkl",
+            "anomaly_score_threshold": 0.2873364110646592,
+            "validation_alert_rate_percent": 0.0,
+            "training_observations": 20105,
+            "validation_observations": 8617
+        },
+        "machine-3-1": {
+            "machine_id": "machine-3-1",
+            "model_path": "ml/smd_pot_models/machine-3-1.pkl",
+            "anomaly_score_threshold": 0.1630268689487686,
+            "validation_alert_rate_percent": 0.08130081300813008,
+            "training_observations": 20090,
+            "validation_observations": 8610
+        },
+        "machine-3-10": {
+            "machine_id": "machine-3-10",
+            "model_path": "ml/smd_pot_models/machine-3-10.pkl",
+            "anomaly_score_threshold": 0.07210053603920831,
+            "validation_alert_rate_percent": 0.14068655036578503,
+            "training_observations": 16584,
+            "validation_observations": 7108
+        },
+        "machine-3-11": {
+            "machine_id": "machine-3-11",
+            "model_path": "ml/smd_pot_models/machine-3-11.pkl",
+            "anomaly_score_threshold": 0.16695608209861892,
+            "validation_alert_rate_percent": 0.09292600766639564,
+            "training_observations": 20086,
+            "validation_observations": 8609
+        },
+        "machine-3-2": {
+            "machine_id": "machine-3-2",
+            "model_path": "ml/smd_pot_models/machine-3-2.pkl",
+            "anomaly_score_threshold": 0.2223732244773745,
+            "validation_alert_rate_percent": 0.05625087891998312,
+            "training_observations": 16591,
+            "validation_observations": 7111
+        },
+        "machine-3-3": {
+            "machine_id": "machine-3-3",
+            "model_path": "ml/smd_pot_models/machine-3-3.pkl",
+            "anomaly_score_threshold": 0.11513939281247114,
+            "validation_alert_rate_percent": 0.05625087891998312,
+            "training_observations": 16592,
+            "validation_observations": 7111
+        },
+        "machine-3-4": {
+            "machine_id": "machine-3-4",
+            "model_path": "ml/smd_pot_models/machine-3-4.pkl",
+            "anomaly_score_threshold": 0.09477113040508364,
+            "validation_alert_rate_percent": 0.09849444209933868,
+            "training_observations": 16580,
+            "validation_observations": 7107
+        },
+        "machine-3-5": {
+            "machine_id": "machine-3-5",
+            "model_path": "ml/smd_pot_models/machine-3-5.pkl",
+            "anomaly_score_threshold": 0.09940596933077296,
+            "validation_alert_rate_percent": 0.1266357112705783,
+            "training_observations": 16583,
+            "validation_observations": 7107
+        },
+        "machine-3-6": {
+            "machine_id": "machine-3-6",
+            "model_path": "ml/smd_pot_models/machine-3-6.pkl",
+            "anomaly_score_threshold": 0.13945024736031966,
+            "validation_alert_rate_percent": 0.1392434439545138,
+            "training_observations": 20108,
+            "validation_observations": 8618
+        },
+        "machine-3-7": {
+            "machine_id": "machine-3-7",
+            "model_path": "ml/smd_pot_models/machine-3-7.pkl",
+            "anomaly_score_threshold": 0.13254431040283843,
+            "validation_alert_rate_percent": 0.10450534138411519,
+            "training_observations": 20093,
+            "validation_observations": 8612
+        },
+        "machine-3-8": {
+            "machine_id": "machine-3-8",
+            "model_path": "ml/smd_pot_models/machine-3-8.pkl",
+            "anomaly_score_threshold": 0.2849843037998864,
+            "validation_alert_rate_percent": 0.0,
+            "training_observations": 20092,
+            "validation_observations": 8611
+        },
+        "machine-3-9": {
+            "machine_id": "machine-3-9",
+            "model_path": "ml/smd_pot_models/machine-3-9.pkl",
+            "anomaly_score_threshold": 0.16233427395022948,
+            "validation_alert_rate_percent": 0.06965405154399815,
+            "training_observations": 20099,
+            "validation_observations": 8614
+        }
+    },
+    "skipped": []
+}

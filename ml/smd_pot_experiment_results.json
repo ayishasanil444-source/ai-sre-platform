@@ -1,0 +1,94 @@
+{
+    "experiment": "Isolation Forest + POT/SPOT",
+    "description": "Original OmniAnomaly SPOT implementation applied to Isolation Forest anomaly scores",
+    "dataset": "SMD machine-1-1",
+    "training_ratio": 0.7,
+    "training_observations": 19935,
+    "validation_observations": 8544,
+    "test_observations": 28479,
+    "actual_test_anomalies": 2694,
+    "pot_parameters": {
+        "q": 0.001,
+        "level": 0.98
+    },
+    "existing_percentile_model": {
+        "threshold": 0.1860674185237895,
+        "test_metrics": {
+            "point_wise": {
+                "accuracy": 0.8229221531654903,
+                "precision": 0.24855491329479767,
+                "recall": 0.4309576837416481,
+                "f1": 0.31527494908350306,
+                "true_negatives": 22275,
+                "false_positives": 3510,
+                "false_negatives": 1533,
+                "true_positives": 1161,
+                "predicted_anomalies": 4671,
+                "roc_auc": 0.7255161139909875,
+                "pr_auc": 0.34369999537280427
+            },
+            "event_adjusted": {
+                "precision": 0.26260504201680673,
+                "recall": 0.4639940608760208,
+                "f1": 0.33539039441910384
+            }
+        }
+    },
+    "original_pot": {
+        "validation_threshold": 0.12017810772326472,
+        "test_threshold": 0.12017810772326472,
+        "test_metrics": {
+            "point_wise": {
+                "accuracy": 0.09459601811861372,
+                "precision": 0.09459601811861372,
+                "recall": 1.0,
+                "f1": 0.17284188239822923,
+                "true_negatives": 0,
+                "false_positives": 25785,
+                "false_negatives": 0,
+                "true_positives": 2694,
+                "predicted_anomalies": 28479,
+                "roc_auc": 0.7255161139909875,
+                "pr_auc": 0.34369999537280427
+            },
+            "event_adjusted": {
+                "precision": 0.09459601811861372,
+                "recall": 1.0,
+                "f1": 0.17284188239822923
+            }
+        }
+    },
+    "dynamic_spot": {
+        "validation_mean_threshold": -0.30316280876195784,
+        "test_mean_threshold": -0.3077921717358391,
+        "validation_alarm_count": 20,
+        "test_alarm_count": 0,
+        "test_metrics": {
+            "point_wise": {
+                "accuracy": 0.9054039818813863,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "true_negatives": 25785,
+                "false_positives": 0,
+                "false_negatives": 2694,
+                "true_positives": 0,
+                "predicted_anomalies": 0,
+                "roc_auc": 0.7255161139909875,
+                "pr_auc": 0.34369999537280427
+            },
+            "event_adjusted": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0
+            }
+        }
+    },
+    "evaluation_notes": [
+        "The test labels are used only for final evaluation.",
+        "ROC-AUC and PR-AUC use negative decision_function scores.",
+        "Point-wise and event-adjusted metrics are reported separately.",
+        "Validation and test streams are independently initialized from the same training scores.",
+        "The original POT and dynamic SPOT results are experimental and are not automatically production-ready."
+    ]
+}
