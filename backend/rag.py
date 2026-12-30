@@ -1,4 +1,5 @@
 
+import os
 import uuid
 from typing import Any
 
@@ -11,7 +12,11 @@ from sentence_transformers import SentenceTransformer
 # Configuration
 # --------------------------------------------------
 
-QDRANT_URL = "http://localhost:6333"
+QDRANT_URL = os.getenv(
+    "QDRANT_URL",
+    "http://localhost:6333"
+)
+
 COLLECTION_NAME = "incident_knowledge"
 
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"

@@ -1,3 +1,12 @@
+
+from backend.prometheus_metrics import (
+    setup_prometheus,
+    record_incident_created,
+    record_anomaly_observations,
+    record_incident_status_transition,
+    start_investigation,
+    finish_investigation,
+)
 from backend.patchtst_api import router as patchtst_router
 from pathlib import Path
 from uuid import uuid4
@@ -37,6 +46,7 @@ app = FastAPI(
     version="2.0.0"
 )
 
+setup_prometheus(app)
 
 # --------------------------------------------------
 # 3. CORS CONFIGURATION
@@ -44,7 +54,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:8080",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -266,6 +279,16 @@ def predict_anomaly(
         db.commit()
         db.refresh(new_incident)
 
+        record_incident_created(
+            source="smd_isolation_forest",
+            severity=new_incident.severity
+        )
+
+        record_anomaly_observations(
+            source="smd_isolation_forest",
+            count=1
+        )
+
     except Exception as error:
 
         db.rollback()
@@ -400,6 +423,11 @@ def update_incident_status(
 
         db.commit()
         db.refresh(incident)
+
+        record_incident_status_transition(
+            previous_status=previous_status,
+            new_status=incident.status
+        )
 
     except Exception as error:
 
@@ -893,6 +921,9 @@ def investigate_incident_with_graph(
     else:
         investigation_loader = investigate_incident
 
+    investigation_start = start_investigation()
+    investigation_outcome = "failure"
+
     try:
         result = run_investigation_graph(
             incident_db_id=incident_db_id,
@@ -906,6 +937,7 @@ def investigate_incident_with_graph(
                 detail=result,
             )
 
+        investigation_outcome = "success"
         return result
 
     except HTTPException:
@@ -915,6 +947,12 @@ def investigate_incident_with_graph(
         raise HTTPException(
             status_code=500,
             detail=f"LangGraph investigation failed: {error}",
+        )
+
+    finally:
+        finish_investigation(
+            start_time=investigation_start,
+            outcome=investigation_outcome
         )
 
 
@@ -1139,6 +1177,17 @@ def predict_smd_pot(
 
         db.add_all(observation_records)
         db.commit()
+
+        for saved_incident in saved_incidents:
+            record_incident_created(
+                source="smd_pot",
+                severity=saved_incident["severity"]
+            )
+
+        record_anomaly_observations(
+            source="smd_pot",
+            count=sum(1 for item in predictions if item["is_anomaly"])
+        )
 
     except Exception as error:
         db.rollback()

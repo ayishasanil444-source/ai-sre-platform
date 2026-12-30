@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend import models
 from backend.database import get_db
+from backend.prometheus_metrics import record_incident_created
 from backend.rca import (
     generate_root_cause_hypotheses,
     generate_hypothesis_summary,
@@ -165,6 +166,10 @@ def predict_system_metrics(
 
         db.commit()
         db.refresh(incident)
+        record_incident_created(
+            source="system_metrics",
+            severity=incident.severity
+        )
 
         return {
             "status": "anomaly",
