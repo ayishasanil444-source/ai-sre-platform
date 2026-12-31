@@ -346,7 +346,24 @@ def test_successful_langgraph_api_investigation(monkeypatch):
         "langgraph_incident_investigation"
     )
     assert len(result["completed_steps"]) == 4
+    db = TestingSessionLocal()
 
+    try:
+        saved_run = (
+            db.query(models.InvestigationRun)
+            .filter(
+                models.InvestigationRun.incident_db_id == database_id
+            )
+            .first()
+        )
+
+        assert saved_run is not None
+        assert saved_run.outcome == "success"
+        assert saved_run.duration_seconds >= 0
+        assert saved_run.error_message is None
+
+    finally:
+        db.close()
 
 # TEST 12: NONEXISTENT LANGGRAPH INCIDENT
 
@@ -393,7 +410,24 @@ def test_langgraph_rca_failure(monkeypatch):
     assert "LLM RCA generation failed" in (
         response.json()["detail"]["error"]
     )
+    db = TestingSessionLocal()
 
+    try:
+        saved_run = (
+            db.query(models.InvestigationRun)
+            .filter(
+                models.InvestigationRun.incident_db_id == database_id
+            )
+            .first()
+        )
+
+        assert saved_run is not None
+        assert saved_run.outcome == "failure"
+        assert saved_run.duration_seconds >= 0
+        assert "LLM RCA generation failed" in saved_run.error_message
+
+    finally:
+        db.close()
 
 # TEST 14: SMD LOADER SELECTION
 

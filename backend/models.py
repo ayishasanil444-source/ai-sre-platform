@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -246,4 +245,45 @@ class SMDObservation(Base):
             "observation_index",
             name="uq_smd_dataset_machine_observation"
         ),
+    )
+
+
+# --------------------------------------------------
+# 7. PERSISTENT INVESTIGATION RUN MODEL
+# --------------------------------------------------
+
+class InvestigationRun(Base):
+
+    __tablename__ = "investigation_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    incident_db_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    outcome = Column(
+        String(20),
+        nullable=False,
+        index=True
+    )
+
+    duration_seconds = Column(
+        Float,
+        nullable=False
+    )
+
+    error_message = Column(
+        Text,
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+        index=True
     )

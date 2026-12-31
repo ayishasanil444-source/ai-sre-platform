@@ -1,4 +1,8 @@
+import time
 
+from backend.investigation_persistence import (
+    persist_investigation_run,
+)
 from backend.prometheus_metrics import (
     setup_prometheus,
     record_incident_created,
@@ -20,7 +24,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from backend.database import engine, Base, get_db
+from backend.database import engine, Base, get_db, SessionLocal
+from backend.metrics_recovery import restore_metrics_from_database
 from backend import models
 from backend.system_metrics import router as system_metrics_router
 from backend.rag_context import retrieve_incident_context
@@ -47,7 +52,21 @@ app = FastAPI(
 )
 
 setup_prometheus(app)
+@app.on_event("startup")
+def restore_persistent_prometheus_metrics():
 
+    db = SessionLocal()
+
+    try:
+        restored_metrics = restore_metrics_from_database(db)
+
+        print(
+            "Prometheus metrics restored from database:",
+            restored_metrics,
+        )
+
+    finally:
+        db.close()
 # --------------------------------------------------
 # 3. CORS CONFIGURATION
 # --------------------------------------------------
@@ -888,6 +907,7 @@ def generate_incident_rca(
 # LANGGRAPH MULTI-STEP INCIDENT INVESTIGATION
 # --------------------------------------------------
 
+
 @app.post("/incidents/{incident_db_id}/investigation-graph")
 def investigate_incident_with_graph(
     incident_db_id: int,
@@ -898,6 +918,8 @@ def investigate_incident_with_graph(
 
     Automatically selects the correct existing investigation
     function for SMD or System Metrics incidents.
+
+    Persists both successful and failed investigation runs.
     Does not execute remediation actions.
     """
 
@@ -923,6 +945,7 @@ def investigate_incident_with_graph(
 
     investigation_start = start_investigation()
     investigation_outcome = "failure"
+    investigation_error = None
 
     try:
         result = run_investigation_graph(
@@ -932,28 +955,63 @@ def investigate_incident_with_graph(
         )
 
         if result.get("status") != "success":
+
+            if isinstance(result.get("error"), str):
+                investigation_error = result["error"]
+            else:
+                investigation_error = str(result)
+
             raise HTTPException(
                 status_code=502,
                 detail=result,
             )
 
         investigation_outcome = "success"
+
         return result
 
-    except HTTPException:
+    except HTTPException as error:
+
+        if investigation_error is None:
+            investigation_error = str(error.detail)
+
         raise
 
     except Exception as error:
+
+        investigation_error = str(error)
+
         raise HTTPException(
             status_code=500,
             detail=f"LangGraph investigation failed: {error}",
         )
 
     finally:
-        finish_investigation(
-            start_time=investigation_start,
-            outcome=investigation_outcome
+
+        duration_seconds = (
+            time.perf_counter() - investigation_start
         )
+
+        try:
+            persist_investigation_run(
+                db=db,
+                incident_db_id=incident_db_id,
+                outcome=investigation_outcome,
+                duration_seconds=duration_seconds,
+                error_message=investigation_error,
+            )
+
+        except Exception as persistence_error:
+            print(
+                "Failed to persist investigation run:",
+                str(persistence_error),
+            )
+
+        finally:
+            finish_investigation(
+                start_time=investigation_start,
+                outcome=investigation_outcome,
+            )
 
 
 # 21. SMD MACHINE-SPECIFIC POT PREDICTION
